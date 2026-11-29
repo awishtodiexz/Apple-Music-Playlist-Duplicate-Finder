@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [1.7.2](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/releases/tag/v1.7.2) (2026-11-29)
+
+### Changed
+
+- Scanning, duplicate matching, result filtering and CSV export use less memory and run faster on large playlists; retained memory at 50,000 tracks is roughly halved.
+- Internal audit cleanup: dead code, unused assets, duplicated state and a redundant security check are removed. No behavior change is intended.
+
 ## [1.7.1](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/releases/tag/v1.7.1) (2026-11-26)
 
 ### Fixed
