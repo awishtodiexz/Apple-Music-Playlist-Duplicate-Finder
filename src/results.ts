@@ -18,40 +18,30 @@ export function summarize(scanned: number, groups: readonly DuplicateGroup[], un
   };
 }
 
-export function filterGroups(groups: readonly DuplicateGroup[], query: string): DuplicateGroup[] {
-  // Plain toLowerCase keeps matching stable in locales that map I to a dotless ı.
-  const needle = query.trim().toLowerCase();
-  if (!needle) return [...groups];
-  return groups.filter(group =>
-    group.name.toLowerCase().includes(needle) || group.artist.toLowerCase().includes(needle));
-}
-
-export function filterByCopies(groups: readonly DuplicateGroup[], minCopies: number): DuplicateGroup[] {
-  if (!Number.isFinite(minCopies) || minCopies <= 2) return [...groups];
-  return groups.filter(group => group.copies >= minCopies);
-}
-
-export function sortGroups(groups: readonly DuplicateGroup[], mode: SortMode): DuplicateGroup[] {
-  const sorted = [...groups];
+function sortInPlace(groups: DuplicateGroup[], mode: SortMode): DuplicateGroup[] {
   switch (mode) {
     case 'copies':
-      sorted.sort((a, b) => b.copies - a.copies || a.positions[0]! - b.positions[0]!);
+      groups.sort((a, b) => b.copies - a.copies || a.positions[0]! - b.positions[0]!);
       break;
     case 'song':
-      sorted.sort((a, b) => a.name.localeCompare(b.name) || a.artist.localeCompare(b.artist));
+      groups.sort((a, b) => a.name.localeCompare(b.name) || a.artist.localeCompare(b.artist));
       break;
     case 'artist':
-      sorted.sort((a, b) => a.artist.localeCompare(b.artist) || a.name.localeCompare(b.name));
+      groups.sort((a, b) => a.artist.localeCompare(b.artist) || a.name.localeCompare(b.name));
       break;
     case 'playlist':
       break;
   }
-  return sorted;
+  return groups;
 }
 
 export function visibleGroups(groups: readonly DuplicateGroup[], query: string, mode: SortMode,
   minCopies = 2): DuplicateGroup[] {
-  return sortGroups(filterByCopies(filterGroups(groups, query), minCopies), mode);
+  const needle = query.trim().toLowerCase();
+  const copiesRequired = Number.isFinite(minCopies) && minCopies > 2 ? minCopies : null;
+  const visible = groups.filter(group => (copiesRequired === null || group.copies >= copiesRequired) &&
+    (!needle || group.name.toLowerCase().includes(needle) || group.artist.toLowerCase().includes(needle)));
+  return sortInPlace(visible, mode);
 }
 
 /**
@@ -135,16 +125,20 @@ const groupKey = (group: DuplicateGroup): string => {
  * to share a title; nothing else in the scan data tells them apart.
  */
 export function lookalikeIdentities(groups: readonly DuplicateGroup[]): Set<string> {
-  const byKey = new Map<string, DuplicateGroup[]>();
+  const firstByKey = new Map<string, DuplicateGroup | null>();
+  const lookalikes = new Set<string>();
   for (const group of groups) {
     const key = groupKey(group);
-    const sharing = byKey.get(key);
-    if (sharing) sharing.push(group);
-    else byKey.set(key, [group]);
-  }
-  const lookalikes = new Set<string>();
-  for (const sharing of byKey.values()) {
-    if (sharing.length > 1) for (const group of sharing) lookalikes.add(group.identity);
+    const first = firstByKey.get(key);
+    if (first === undefined) {
+      firstByKey.set(key, group);
+      continue;
+    }
+    if (first !== null) {
+      lookalikes.add(first.identity);
+      firstByKey.set(key, null);
+    }
+    lookalikes.add(group.identity);
   }
   return lookalikes;
 }
@@ -154,7 +148,7 @@ export function appleMusicId(group: Pick<DuplicateGroup, 'identity'>): string {
   return group.identity.replace(/^(?:catalog|library):/, '');
 }
 
-export interface ExportLabels {
+interface ExportLabels {
   copy: string;
   copyName: string;
   csv: string;
@@ -184,7 +178,7 @@ export function exportLabels(count: number, filtered: boolean): ExportLabels {
   };
 }
 
-export type ScanOutcome = 'empty' | 'unchecked' | 'clean' | 'duplicates';
+type ScanOutcome = 'empty' | 'unchecked' | 'clean' | 'duplicates';
 
 export function scanOutcome(summary: ResultSummary): ScanOutcome {
   if (summary.scanned === 0) return 'empty';
@@ -263,11 +257,11 @@ function csvField(value: string): string {
 }
 
 export function toCsv(groups: readonly DuplicateGroup[]): string {
-  const rows = [['Song', 'Artist', 'Copies', 'Extra copies', 'Positions']];
+  const rows = ['Song,Artist,Copies,Extra copies,Positions'];
   for (const group of groups) {
-    rows.push([group.name, group.artist, String(group.copies), String(group.extraCopies), group.positions.join(' ')]);
+    rows.push(`${csvField(group.name)},${csvField(group.artist)},${group.copies},${group.extraCopies},${group.positions.join(' ')}`);
   }
-  return rows.map(row => row.map(csvField).join(',')).join('\r\n') + '\r\n';
+  return rows.join('\r\n') + '\r\n';
 }
 
 const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });

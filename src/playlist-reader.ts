@@ -16,7 +16,7 @@ type ProgressPhase =
   // Reported before the wait, so a slow request is visible instead of looking frozen.
   | { phase: 'retrying'; attempt: number; attempts: number };
 export type ScanProgress = ProgressCounts & ProgressPhase;
-export interface PlaylistScan {
+interface PlaylistScan {
   info: PlaylistInfo;
   tracks: Track[];
   countVerified: boolean;
@@ -33,7 +33,7 @@ const retryableErrors: ReadonlySet<ErrorCode> = new Set(['NETWORK', 'TIMEOUT', '
 const retryDelaysMs: readonly number[] = [500, 1_500];
 const maxRetryDelayMs = 60_000;
 
-export interface ScanOptions {
+interface ScanOptions {
   signal?: AbortSignal;
   // Callers may tighten, but cannot bypass the production safety bounds.
   deadlineMs?: number;

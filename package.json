@@ -27,7 +27,7 @@
     "check:docs": "node scripts/check-docs.mjs",
     "benchmark": "node --expose-gc scripts/benchmark.mjs",
     "audit": "npm audit --audit-level=high",
-    "check": "npm run check:docs && npm run build && npm test && npm run test:browser && npm run test:extension && npm run test:package && npm run check:security"
+    "check": "npm run check:docs && npm run build && npm test && node scripts/browser-test.mjs && node scripts/extension-smoke.mjs && node scripts/package.mjs && node scripts/package-test.mjs && npm run check:security"
   },
   "engines": {
     "node": "^22.8.0 || ^24.0.0 || ^26.0.0"

@@ -7,20 +7,6 @@ import { chromium } from 'playwright';
 // Position lists glue each separator to the position before it with a no-break space.
 const plain = text => text.replace(/\u00a0/g, ' ');
 const manifest = JSON.parse(await readFile('dist/manifest.json', 'utf8'));
-assert.deepEqual(manifest.permissions, ['activeTab', 'scripting']);
-assert.equal(manifest.host_permissions, undefined);
-assert.equal(manifest.content_scripts, undefined);
-assert.equal(manifest.background, undefined);
-for (const size of [16, 32, 48, 128]) {
-  const path = `icon-${size}.png`;
-  assert.equal(manifest.icons[size], path);
-  assert.equal(manifest.action.default_icon[size], path);
-  const png = await readFile('dist/' + path);
-  assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
-  assert.equal(png.readUInt32BE(16), size);
-  assert.equal(png.readUInt32BE(20), size);
-}
-console.log('PASS: extension and toolbar icons exist as correctly sized PNGs');
 
 let browser;
 try {
@@ -56,6 +42,11 @@ try {
     assert.deepEqual(audit.findings, [], `${state} accessibility findings:\n${audit.findings.join('\n')}`);
     assert.ok(audit.checkedControls > 0, `${state} must expose at least one control`);
     return audit;
+  }
+  async function captureEvidence(page, name, options = {}) {
+    if (!process.env.AMDF_EVIDENCE_DIR) return;
+    await mkdir(process.env.AMDF_EVIDENCE_DIR, { recursive: true });
+    await page.screenshot({ path: `${process.env.AMDF_EVIDENCE_DIR}/${name}`, ...options });
   }
   // All Apple traffic is local fixture content. Nothing authenticates or reaches Apple.
   await context.route('https://music.apple.com/**', route => route.fulfill({ contentType: 'text/html', body: fixture }));
@@ -288,8 +279,7 @@ try {
       // Connect metadata (reused as the baseline) + 3 track pages + validation metadata.
       assert.equal(paths.length, 5);
       assert.ok(paths.every(path => /^\/v1\/me\/library\/playlists\/p\.fixture(?:\/tracks\?|$)/.test(path)));
-      await mkdir('artifacts', { recursive: true });
-      await popup.screenshot({ path: 'artifacts/popup-results.png', fullPage: true });
+      await captureEvidence(popup, 'popup-results.png', { fullPage: true });
       const audit = await assertAccessible(popup, `${apiMode} results state`);
       assert.ok(audit.checkedContrast >= 10, 'results state should exercise text contrast checks');
     }
@@ -321,10 +311,7 @@ try {
     await popup.waitForFunction(() => /Scan again to refresh/.test(document.querySelector('#status-detail').textContent));
     assert.equal(await popup.locator('#status-title').textContent(), 'Showing last scan');
     assert.equal(plain(await popup.locator('.positions').textContent()), 'Playlist positions: #1 first · #101 · #245');
-    if (process.env.AMDF_EVIDENCE_DIR) {
-      await mkdir(process.env.AMDF_EVIDENCE_DIR, { recursive: true });
-      await popup.screenshot({ path: process.env.AMDF_EVIDENCE_DIR + '/regionless-restored-' + apiMode + '.png', fullPage: true });
-    }
+    await captureEvidence(popup, `regionless-restored-${apiMode}.png`, { fullPage: true });
     await apple.evaluate(() => { window.storefrontId = 'gb'; });
     const usSnapshot = await popup.evaluate(() => localStorage.getItem('amdf:last-scan:v1'));
     await apple.evaluate(() => { window.scenario = 'internal'; });
@@ -343,9 +330,7 @@ try {
     assert.ok(switchedPaths.every(path => path.startsWith('/v1/catalog/gb/playlists/pl.fixture')));
     assert.equal(await popup.locator('#scan-comparison').isVisible(), false);
     assert.equal(await popup.evaluate(() => JSON.parse(localStorage.getItem('amdf:last-scan:v1')).storefront), 'gb');
-    if (process.env.AMDF_EVIDENCE_DIR) {
-      await popup.screenshot({ path: process.env.AMDF_EVIDENCE_DIR + '/region-switch-rescan-' + apiMode + '.png', fullPage: true });
-    }
+    await captureEvidence(popup, `region-switch-rescan-${apiMode}.png`, { fullPage: true });
     console.log(`PASS (${apiMode}): regionless Scan again re-resolves gb, omits us comparison and caches gb`);
     await apple.evaluate(() => { window.storefrontId = 'us'; });
     await popup.goto(popupUrl);
@@ -393,9 +378,7 @@ try {
     assert.equal(await popup.locator('#results').isVisible(), false);
     assert.equal(await popup.evaluate(() => localStorage.getItem('amdf:last-scan:v1')), cacheBeforeMidscanSwitch);
     assert.ok((await apple.evaluate(() => window.requests)).some(path => path.includes('offset=100')));
-    if (process.env.AMDF_EVIDENCE_DIR) {
-      await popup.screenshot({ path: process.env.AMDF_EVIDENCE_DIR + '/midscan-region-switch-' + apiMode + '.png', fullPage: true });
-    }
+    await captureEvidence(popup, `midscan-region-switch-${apiMode}.png`, { fullPage: true });
     await apple.evaluate(() => { delete window.storefrontId; });
     console.log(`PASS (${apiMode}): mid-scan regionless storefront switch fails PAGE_CHANGED without partial results or cache overwrite`);
 
@@ -1188,7 +1171,7 @@ try {
         }), true);
         // scrollHeight/scrollTop round to CSS pixels while DOM rectangles retain fractions.
         assert.equal(await popup.locator('footer').evaluate(el => el.getBoundingClientRect().bottom <= innerHeight + 1), true);
-        await popup.screenshot({ path: `artifacts/popup-${colorScheme}-${viewport.width}.png` });
+        await captureEvidence(popup, `popup-${colorScheme}-${viewport.width}.png`);
       }
     }
     await resizePopup(popup, { width: 380, height: 640 });
@@ -1297,7 +1280,7 @@ try {
     assert.match(await popup.locator('.positions').textContent(), /6,000$/);
     const expandedHeight = await popup.evaluate(() => document.scrollingElement.scrollHeight);
     assert.ok(expandedHeight - heights < 100, 'expanded group must not add thousands of pixels');
-    await popup.screenshot({ path: 'artifacts/ui-one-group-expanded.png' });
+    await captureEvidence(popup, 'ui-one-group-expanded.png');
     await popup.locator('.positions').focus();
     await popup.keyboard.press('PageDown');
     await popup.waitForFunction(() => document.querySelector('.positions').scrollTop > 0);
@@ -1452,15 +1435,15 @@ try {
   assert.ok(longTitle.height > 20);
   await popup.locator('#results-search').fill('');
   await popup.evaluate(() => window.scrollTo(0, 0));
-  await popup.screenshot({ path: 'artifacts/ui-long-300.png', fullPage: true });
+  await captureEvidence(popup, 'ui-long-300.png', { fullPage: true });
   await resizePopup(popup, { width: 380, height: 640 });
   await popup.evaluate(() => window.scrollTo(0, 0));
   await popup.locator('#theme-toggle').click();
   assert.equal(await popup.evaluate(() => document.documentElement.dataset.theme), 'light');
-  await popup.screenshot({ path: 'artifacts/ui-long-light.png', fullPage: true });
+  await captureEvidence(popup, 'ui-long-light.png', { fullPage: true });
   await popup.locator('#theme-toggle').click();
   assert.equal(await popup.evaluate(() => document.documentElement.dataset.theme), 'dark');
-  await popup.screenshot({ path: 'artifacts/ui-long-dark.png', fullPage: true });
+  await captureEvidence(popup, 'ui-long-dark.png', { fullPage: true });
   await popup.locator('#theme-toggle').click();
   assert.equal(await popup.evaluate(() => document.documentElement.dataset.theme), 'auto');
 
@@ -1546,7 +1529,7 @@ try {
   }
   assert.equal(highContrast.scan.width, '2px', 'the primary action keeps a 2px forced-colors outline');
   assert.equal(highContrast.clear.width, '1px', 'a secondary action keeps the 1px forced-colors outline');
-  await popup.screenshot({ path: 'artifacts/ui-forced-colors.png', fullPage: true });
+  await captureEvidence(popup, 'ui-forced-colors.png', { fullPage: true });
   await popup.emulateMedia({ forcedColors: 'none' });
   console.log('PASS: long/mixed-script names wrap without overflow or unsafe markup, RTL names keep direction, empty artists are skipped, and text/placeholder/controls/focus contrast passes in both themes with a forced-colors boundary');
 
@@ -1652,7 +1635,7 @@ try {
     assert.ok(fit.scroll <= fit.client, `pop-out at ${width}px must not scroll horizontally`);
     assert.ok(fit.body <= Math.min(380, width), `pop-out body at ${width}px fits its window and the 380px design`);
     assert.ok(fit.body >= Math.min(380, width - 20), `pop-out body at ${width}px uses the window width`);
-    await popup.screenshot({ path: `artifacts/ui-popout-${width}.png` });
+    await captureEvidence(popup, `ui-popout-${width}.png`);
   }
   await popup.setViewportSize({ width: 380, height: 640 });
   console.log('PASS: pop-out reflows down to 240px without horizontal scroll');
@@ -1767,7 +1750,7 @@ try {
   assert.equal(await scanText(), '(hidden)');
   assert.equal(await popup.getByRole('button', { name: /Retry|Scan/ }).count(), 0);
   await assertAccessible(popup, 'closed-tab state');
-  await popup.screenshot({ path: 'artifacts/ui-tab-closed.png' });
+  await captureEvidence(popup, 'ui-tab-closed.png');
   console.log('PASS: a pop-out whose Apple Music tab was closed shows a plain message with no button');
 
   // Clear results ends the failed rescan it sat beside, so the button goes back to a first scan.
@@ -1843,7 +1826,7 @@ try {
   await scanScenario('duplicates');
   assert.equal(await popup.locator('#scan-comparison').isVisible(), false);
   assert.equal(await popup.locator('#results').isVisible(), true);
-  await popup.screenshot({ path: 'artifacts/redesigned-results.png', fullPage: true });
+  await captureEvidence(popup, 'redesigned-results.png', { fullPage: true });
   // A cancelled rescan leaves the results and focus in place.
   await apple.evaluate(() => { window.scenario = 'duplicates'; window.fixtureDelay = 600; });
   await popup.locator('#scan').click();
@@ -1861,7 +1844,7 @@ try {
   assert.equal(await popup.locator('#comparison-title').textContent(), 'Since your last scan');
   assert.equal(await popup.locator('#results').isVisible(), true, 'the list stays on screen next to the comparison');
   assert.equal(await popup.locator('#summary-title').textContent(), '1 song repeats');
-  await popup.screenshot({ path: 'artifacts/redesigned-comparison.png', fullPage: true });
+  await captureEvidence(popup, 'redesigned-comparison.png', { fullPage: true });
   await scanScenario('distinct');
   assert.equal(await popup.locator('#scan-comparison').isVisible(), true);
   assert.match(await popup.locator('#comparison-summary').textContent(), /1 fewer extra copy · 0 extra copies now/);

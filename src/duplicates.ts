@@ -1,6 +1,6 @@
 import type { DuplicateGroup, Track } from './types';
 
-export interface DuplicateResult {
+interface DuplicateResult {
   groups: DuplicateGroup[];
   extraCopies: number;
   unidentified: number;
@@ -13,13 +13,17 @@ export function findDuplicates(tracks: readonly Track[]): DuplicateResult {
   const libraryToCatalog = new Map<string, string | null>();
   for (const track of tracks) {
     if (!track.libraryId || !track.catalogId) continue;
-    if (!libraryToCatalog.has(track.libraryId)) {
+    const mapped = libraryToCatalog.get(track.libraryId);
+    if (mapped === undefined) {
       libraryToCatalog.set(track.libraryId, track.catalogId);
-    } else if (libraryToCatalog.get(track.libraryId) !== track.catalogId) {
+    } else if (mapped !== track.catalogId) {
       libraryToCatalog.set(track.libraryId, null);
     }
   }
-  const byIdentity = new Map<string, DuplicateGroup>();
+  interface Candidate extends Omit<DuplicateGroup, 'positions'> {
+    positions: number | number[];
+  }
+  const byIdentity = new Map<string, Candidate>();
   let unidentified = 0;
   for (const track of tracks) {
     const mapping = track.libraryId ? libraryToCatalog.get(track.libraryId) : undefined;
@@ -29,21 +33,28 @@ export function findDuplicates(tracks: readonly Track[]): DuplicateResult {
     if (!identity) { unidentified++; continue; }
     const group = byIdentity.get(identity);
     if (group) {
-      group.positions.push(track.position);
+      if (Array.isArray(group.positions)) group.positions.push(track.position);
+      else group.positions = [group.positions, track.position];
       group.copies++;
       group.extraCopies++;
     } else {
       byIdentity.set(identity, {
         identity, name: track.name, artist: track.artist,
-        positions: [track.position], copies: 1, extraCopies: 0,
+        positions: track.position, copies: 1, extraCopies: 0,
       });
     }
   }
-  const groups = [...byIdentity.values()].filter(group => group.copies > 1);
+  const groups: DuplicateGroup[] = [];
+  let extraCopies = 0;
+  for (const group of byIdentity.values()) {
+    if (!Array.isArray(group.positions)) continue;
+    groups.push(group as DuplicateGroup);
+    extraCopies += group.extraCopies;
+  }
   for (const [libraryId, catalogId] of libraryToCatalog) {
     if (!catalogId) continue;
     const group = byIdentity.get(`catalog:${catalogId}`);
-    if (group && group.copies > 1) (group.libraryIds ??= []).push(libraryId);
+    if (group && Array.isArray(group.positions)) (group.libraryIds ??= []).push(libraryId);
   }
-  return { groups, extraCopies: groups.reduce((sum, group) => sum + group.extraCopies, 0), unidentified };
+  return { groups, extraCopies, unidentified };
 }

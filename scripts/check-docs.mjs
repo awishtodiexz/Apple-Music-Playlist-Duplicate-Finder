@@ -17,7 +17,7 @@ const zip = `apple-music-playlist-duplicate-finder-v${version}.zip`;
 const mentions = {
   'README.md': `/releases/download/v${version}/${zip}`,
   'docs/DEVELOPMENT.md': zip,
-  'assets/INSTALL.txt': `v${version}`,
+  'INSTALL.txt': `v${version}`,
   '.github/SECURITY.md': `currently ${version}`,
   '.github/ISSUE_TEMPLATE/bug_report.yml': `placeholder: ${version}`,
 };

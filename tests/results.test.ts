@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { findDuplicates } from '../src/duplicates';
-import { appleMusicId, compareScans, comparisonText, csvFilename, exportLabels, filterGroups, formatGroupText, formatResultsText, lookalikeIdentities, outcomeTitle, positionParts, scanOutcome, sortGroups, splitPositions, summarize, summaryLine, toCsv, visibleGroups } from '../src/results';
+import { appleMusicId, compareScans, comparisonText, csvFilename, exportLabels, formatGroupText, formatResultsText, lookalikeIdentities, outcomeTitle, positionParts, scanOutcome, splitPositions, summarize, summaryLine, toCsv, visibleGroups } from '../src/results';
 import type { DuplicateGroup } from '../src/types';
 
 const group = (name: string, artist: string, positions: number[]): DuplicateGroup => ({
@@ -87,18 +87,19 @@ test('ambiguous library-to-catalog transitions leave both sides unmatched', () =
 });
 
 test('filter matches song and artist case-insensitively and trims the query', () => {
-  assert.deepEqual(filterGroups(groups, '  alpha ').map(g => g.name), ['Alpha']);
-  assert.deepEqual(filterGroups(groups, 'artist a').map(g => g.name), ['Middle, Song']);
-  assert.equal(filterGroups(groups, '').length, 3);
-  assert.equal(filterGroups(groups, 'missing').length, 0);
+  assert.deepEqual(visibleGroups(groups, '  alpha ', 'playlist').map(g => g.name), ['Alpha']);
+  assert.deepEqual(visibleGroups(groups, 'artist a', 'playlist').map(g => g.name), ['Middle, Song']);
+  assert.equal(visibleGroups(groups, '', 'playlist').length, 3);
+  assert.equal(visibleGroups(groups, 'missing', 'playlist').length, 0);
 });
 
-test('sorting supports playlist order, copy count, song, and artist modes', () => {
-  assert.deepEqual(sortGroups(groups, 'playlist').map(g => g.name), ['Zebra', 'Alpha', 'Middle, Song']);
-  assert.deepEqual(sortGroups(groups, 'copies').map(g => g.name), ['Alpha', 'Zebra', 'Middle, Song']);
-  assert.deepEqual(sortGroups(groups, 'song').map(g => g.name), ['Alpha', 'Middle, Song', 'Zebra']);
-  assert.deepEqual(sortGroups(groups, 'artist').map(g => g.name), ['Middle, Song', 'Zebra', 'Alpha']);
+test('sorting supports playlist order, copy count, song, and artist modes without mutating the scan', () => {
+  assert.deepEqual(visibleGroups(groups, '', 'playlist').map(g => g.name), ['Zebra', 'Alpha', 'Middle, Song']);
+  assert.deepEqual(visibleGroups(groups, '', 'copies').map(g => g.name), ['Alpha', 'Zebra', 'Middle, Song']);
+  assert.deepEqual(visibleGroups(groups, '', 'song').map(g => g.name), ['Alpha', 'Middle, Song', 'Zebra']);
+  assert.deepEqual(visibleGroups(groups, '', 'artist').map(g => g.name), ['Middle, Song', 'Zebra', 'Alpha']);
   assert.deepEqual(visibleGroups(groups, 'artist', 'song').map(g => g.name), ['Alpha', 'Middle, Song', 'Zebra']);
+  assert.deepEqual(groups.map(g => g.name), ['Zebra', 'Alpha', 'Middle, Song']);
 });
 
 test('the minimum-copies filter drops smaller groups and keeps the rest', () => {

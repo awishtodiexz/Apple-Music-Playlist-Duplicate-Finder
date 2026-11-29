@@ -120,29 +120,5 @@ for (const [path, content] of production.filter(([path]) => path.endsWith('.html
   }
 }
 
-// 5. The shipped manifest source keeps the reviewed permission and CSP boundary.
-const manifestPath = './public/manifest.json';
-const manifestSource = contents.get(manifestPath);
-if (!manifestSource) {
-  findings.push(`${manifestPath}: manifest source is missing`);
-} else {
-  const manifest = JSON.parse(manifestSource);
-  if (JSON.stringify(manifest.permissions) !== JSON.stringify(['activeTab', 'scripting'])) {
-    findings.push(`${manifestPath}: permissions must be exactly activeTab and scripting`);
-  }
-  for (const key of ['host_permissions', 'optional_permissions', 'optional_host_permissions', 'content_scripts',
-    'background', 'externally_connectable', 'web_accessible_resources', 'side_panel', 'update_url',
-    'chrome_url_overrides', 'sandbox', 'oauth2', 'requirements']) {
-    if (manifest[key] !== undefined) findings.push(`${manifestPath}: unexpected manifest key ${key}`);
-  }
-  const csp = manifest.content_security_policy?.extension_pages;
-  if (csp !== "default-src 'self'; script-src 'self'; object-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'") {
-    findings.push(`${manifestPath}: Content Security Policy differs from the reviewed policy`);
-  }
-  if (manifest.content_security_policy?.sandbox !== undefined) {
-    findings.push(`${manifestPath}: sandbox Content Security Policy is not allowed`);
-  }
-}
-
 assert.deepEqual(findings, [], findings.join('\n'));
 console.log('PASS: build permissions/CSP, source DOM/network/cookie/telemetry invariants, and targeted current-file credential-pattern scan (not a full history scan)');

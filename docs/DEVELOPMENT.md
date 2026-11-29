@@ -28,7 +28,7 @@ Run `npm run build`, then load `dist/` from `chrome://extensions` with **Load un
 | `npm run benchmark` | CPU timings for reading, matching and CSV at 1k, 10k and 50k tracks |
 | `npm run audit` | `npm audit`, failing at high severity and above |
 
-The browser tests use mocked responses, so no Apple Music account is needed. Set `CHROMIUM_PATH` to use a different browser for `test:browser`. CI runs the unit tests on every supported Node version and the full check on Linux and Windows. The Linux Node 24 job also runs `npm run coverage`.
+The browser tests use mocked responses, so no Apple Music account is needed. Set `CHROMIUM_PATH` to use a different browser for `test:browser`. Set `AMDF_EVIDENCE_DIR` to a directory to write review screenshots; ordinary runs do not create them. CI runs the unit tests on every supported Node version and the full check on Linux and Windows. The Linux Node 24 job also runs `npm run coverage`.
 
 ## Repository layout
 
@@ -37,8 +37,8 @@ src/       extension source (TypeScript)
 public/    manifest, popup HTML/CSS and icons, copied into dist/
 tests/     unit tests
 scripts/   build, packaging and browser test scripts
-assets/    icon source and the INSTALL.txt bundled in the ZIP
 docs/      this file, the architecture notes and README screenshots
+INSTALL.txt  install instructions bundled in the ZIP
 ```
 
 ## MusicKit fixtures
@@ -48,7 +48,7 @@ docs/      this file, the architecture notes and README screenshots
 ## Releasing
 
 1. Set the npm version in `package.json` (for example, `1.6.0`), then run `npm install` to update the lockfile. Use `1.6` in `public/manifest.json` and release names when the patch is zero; keep nonzero patches, such as `1.6.1`.
-2. Update the version in `README.md`, `assets/INSTALL.txt`, `.github/SECURITY.md` and the bug report template, and add a `CHANGELOG.md` entry. `npm run check:docs` will tell you if you missed one.
+2. Update the version in `README.md`, `INSTALL.txt`, `.github/SECURITY.md` and the bug report template, and add a `CHANGELOG.md` entry. `npm run check:docs` will tell you if you missed one.
 3. Run `npm run check` and `npm run audit`, then merge through a pull request.
 4. Tag the merged commit (`vX.Y`), run `npm run package`, and attach `artifacts/apple-music-playlist-duplicate-finder-vX.Y.zip` and its `.sha256` file to a GitHub release.
 

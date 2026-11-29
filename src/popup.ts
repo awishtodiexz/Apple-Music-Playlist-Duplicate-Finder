@@ -103,14 +103,10 @@ let clearCount = 0;
 let failure: Recovery | null = null;
 // The playlist the popup currently describes; a pop-out compares it with its tab when it regains focus.
 let shownPlaylist: PlaylistRef | null = null;
-let groups: DuplicateGroup[] = [];
 let visible: DuplicateGroup[] = [];
 let displayed = 0;
 // Rows whose name and artist another row shares; computed once per scan, not per render.
 let lookalikes = new Set<string>();
-let totalTracks = 0;
-let unidentified = 0;
-let scanNotes = '';
 let scanController: AbortController | null = null;
 // Latest reading progress, for the scan window's title. Cleared with the scan.
 let scanReading: { retrieved: number; total: number | null } | null = null;
@@ -363,13 +359,9 @@ function clearGroups(): void {
   cancelSearchDebounce();
   clearTimeout(resultsAnnounceTimer);
   resultsAnnounceTimer = undefined;
-  groups = [];
   visible = [];
   displayed = 0;
   lookalikes = new Set();
-  totalTracks = 0;
-  unidentified = 0;
-  scanNotes = '';
   comparisonSection.hidden = true;
   scanSummary.hidden = true;
   snapshotNote.textContent = '';
@@ -393,9 +385,13 @@ function clearGroups(): void {
   syncDocumentTitle();
 }
 
+function allGroups(): readonly DuplicateGroup[] {
+  return lastCompleted?.groups ?? [];
+}
+
 function currentGroups(): DuplicateGroup[] {
   const mode = resultsSort.value as SortMode;
-  return visibleGroups(groups, resultsSearch.value, mode || 'playlist', Number(resultsMin.value) || 2);
+  return visibleGroups(allGroups(), resultsSearch.value, mode || 'playlist', Number(resultsMin.value) || 2);
 }
 
 /** Writes "#1 first · #101 · #245"; the hidden label keeps the meaning for screen readers. */
@@ -546,7 +542,7 @@ function updateResultsTitle(): void {
   const count = number(visible.length);
   let text: string;
   if (query || minCopies > 2) {
-    text = `Repeated songs · ${count} of ${number(groups.length)} matching`;
+    text = `Repeated songs · ${count} of ${number(allGroups().length)} matching`;
     if (batching) text += ` · ${number(displayed)} shown`;
   } else {
     text = batching ?
@@ -558,7 +554,7 @@ function updateResultsTitle(): void {
 
 /** The scope Copy and CSV export: every song matching the filters, not just the rows drawn. */
 function updateExportLabels(): void {
-  const labels = exportLabels(visible.length, visible.length < groups.length);
+  const labels = exportLabels(visible.length, visible.length < allGroups().length);
   copyResults.textContent = labels.copy;
   copyResults.setAttribute('aria-label', labels.copyName);
   downloadResults.textContent = labels.csv;
@@ -578,7 +574,7 @@ function appendBatch(count: number = batchSize): void {
   const step = Math.min(remaining, showAllLimit);
   showAll.textContent = step === remaining ? `Show all ${number(visible.length)}` : `Show next ${number(step)}`;
   showAll.setAttribute('aria-label', `${showAll.textContent} repeated songs`);
-  results.hidden = groups.length === 0;
+  results.hidden = allGroups().length === 0;
   setResultsView(lastCompleted !== null);
   resultsEmpty.hidden = visible.length !== 0;
   copyResults.disabled = visible.length === 0;
@@ -604,9 +600,10 @@ function announceResults(): void {
   clearTimeout(resultsAnnounceTimer);
   resultsAnnounceTimer = setTimeout(() => {
     if (busy) return;
-    const text = visible.length === groups.length ?
+    const total = allGroups().length;
+    const text = visible.length === total ?
       `${number(visible.length)} ${visible.length === 1 ? 'song' : 'songs'} shown.` :
-      `${number(visible.length)} of ${number(groups.length)} songs match.`;
+      `${number(visible.length)} of ${number(total)} songs match.`;
     if (resultsAnnouncer.textContent !== text) resultsAnnouncer.textContent = text;
   }, 500);
 }
@@ -676,13 +673,9 @@ function applyCompleted(completed: CompletedScan): void {
   const resultsFocused = results.contains(document.activeElement);
   lastCompleted = completed;
   currentPlaylistName = completed.playlistName;
-  groups = completed.groups;
-  totalTracks = completed.totalTracks;
-  unidentified = completed.unidentified;
-  scanNotes = completed.notes;
-  notes.textContent = scanNotes;
-  notes.hidden = !scanNotes;
-  lookalikes = lookalikeIdentities(groups);
+  notes.textContent = completed.notes;
+  notes.hidden = !completed.notes;
+  lookalikes = lookalikeIdentities(completed.groups);
   const comparison = completed.comparison;
   comparisonSection.hidden = comparison === null;
   resolvedDetails.hidden = true;
@@ -701,7 +694,7 @@ function applyCompleted(completed: CompletedScan): void {
       resolvedDetails.open = false;
     }
   }
-  setBadge(groups.length);
+  setBadge(completed.groups.length);
   renderResults();
   renderSummary();
   if (changed) scanDetails.open = false;
@@ -725,18 +718,18 @@ resolvedDetails.addEventListener('toggle', () => {
 function renderSummary(): void {
   const completed = lastCompleted;
   if (!completed) return;
-  const summary = summarize(totalTracks, groups, unidentified);
+  const summary = summarize(completed.totalTracks, completed.groups, completed.unidentified);
   const extraCount = summary.extraCopies;
   scanSummary.hidden = false;
-  resultsNote.hidden = groups.length === 0;
+  resultsNote.hidden = completed.groups.length === 0;
   // The headline states the scan's outcome, not a claim the outcome logic avoids.
   const outcome = scanOutcome(summary);
-  summaryTitle.textContent = groups.length > 0 ?
-    `${number(groups.length)} ${groups.length === 1 ? 'song repeats' : 'songs repeat'}` :
+  summaryTitle.textContent = completed.groups.length > 0 ?
+    `${number(completed.groups.length)} ${completed.groups.length === 1 ? 'song repeats' : 'songs repeat'}` :
     outcomeTitle[outcome];
-  summaryDetail.textContent = groups.length > 0 ?
-    `${number(extraCount)} extra ${extraCount === 1 ? 'copy' : 'copies'} · ${number(totalTracks)} songs scanned` :
-    outcome === 'clean' ? `${number(totalTracks)} songs scanned` : summaryLine(summary);
+  summaryDetail.textContent = completed.groups.length > 0 ?
+    `${number(extraCount)} extra ${extraCount === 1 ? 'copy' : 'copies'} · ${number(completed.totalTracks)} songs scanned` :
+    outcome === 'clean' ? `${number(completed.totalTracks)} songs scanned` : summaryLine(summary);
   snapshotNote.textContent = `Scan from ${formatDate(completed.scannedAt)}`;
   // The note stays visible whenever the skip was partial (the browser suite pins it for
   // repeats); the "may be missing" hedge is only false when nothing could be checked.
@@ -823,21 +816,12 @@ const neutralConnectTitles: Readonly<Record<string, string | undefined>> = {
 
 async function copyText(text: string): Promise<boolean> {
   try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
+    if (!navigator.clipboard?.writeText) return false;
+    await navigator.clipboard.writeText(text);
+    return true;
   } catch {
-    // Fall through to the legacy path for browsers that deny clipboard access.
+    return false;
   }
-  const textarea = document.createElement('textarea');
-  textarea.value = text;
-  textarea.setAttribute('readonly', '');
-  textarea.style.position = 'fixed';
-  textarea.style.opacity = '0';
-  document.body.append(textarea);
-  textarea.select();
-  try { return document.execCommand('copy'); } finally { textarea.remove(); }
 }
 
 function downloadCsv(): void {
@@ -1200,11 +1184,15 @@ document.addEventListener('keydown', event => {
 });
 
 copyResults.addEventListener('click', async () => {
-  const scope = visible.length < groups.length ?
-    `Filtered to ${number(visible.length)} of ${number(groups.length)} repeated songs.` : undefined;
-  const text = formatResultsText(currentPlaylistName || 'Current playlist', visible, summarize(totalTracks, groups, unidentified), scanNotes, scope);
+  const completed = lastCompleted;
+  if (!completed) return;
+  const all = completed.groups;
+  const scope = visible.length < all.length ?
+    `Filtered to ${number(visible.length)} of ${number(all.length)} repeated songs.` : undefined;
+  const text = formatResultsText(currentPlaylistName || 'Current playlist', visible,
+    summarize(completed.totalTracks, all, completed.unidentified), completed.notes, scope);
   if (await copyText(text)) {
-    resultsFeedback.textContent = exportLabels(visible.length, visible.length < groups.length).copied;
+    resultsFeedback.textContent = exportLabels(visible.length, visible.length < all.length).copied;
   } else {
     resultsFeedback.textContent = 'Copy failed. Use CSV instead.';
   }
@@ -1212,7 +1200,7 @@ copyResults.addEventListener('click', async () => {
 
 downloadResults.addEventListener('click', () => {
   downloadCsv();
-  resultsFeedback.textContent = exportLabels(visible.length, visible.length < groups.length).downloaded;
+  resultsFeedback.textContent = exportLabels(visible.length, visible.length < allGroups().length).downloaded;
 });
 
 clearResults.addEventListener('click', async () => {
@@ -1371,12 +1359,12 @@ async function startScan(): Promise<void> {
       const duplicates = findDuplicates(result.tracks);
       currentPlaylistName = result.info.name;
       showPlaylistName(result.info.name, result.info.name);
-      totalTracks = result.tracks.length;
-      unidentified = duplicates.unidentified;
-      const resultSummary = summarize(totalTracks, duplicates.groups, unidentified);
-      scanNotes = scanNotesText(resultSummary, result.countVerified, result.modificationChecked);
+      const trackCount = result.tracks.length;
+      const unidentifiedCount = duplicates.unidentified;
+      const resultSummary = summarize(trackCount, duplicates.groups, unidentifiedCount);
+      const scanCaveats = scanNotesText(resultSummary, result.countVerified, result.modificationChecked);
       // Without results on screen, the caveats have nowhere else to go.
-      const notesInStatus = duplicates.groups.length === 0 && scanNotes ? `\n${scanNotes}` : '';
+      const notesInStatus = duplicates.groups.length === 0 && scanCaveats ? `\n${scanCaveats}` : '';
       const scannedAt = Date.now();
       const storefront = playlist.kind === 'catalog' ? result.info.storefront ?? null : null;
       const playlistId = playlist.id;
@@ -1386,11 +1374,11 @@ async function startScan(): Promise<void> {
         ...cacheRef,
         playlistName: result.info.name,
         groups: duplicates.groups,
-        unidentified,
-        totalTracks,
+        unidentified: unidentifiedCount,
+        totalTracks: trackCount,
         countVerified: result.countVerified,
         modificationChecked: result.modificationChecked,
-        notes: scanNotes,
+        notes: scanCaveats,
         modified: result.info.modified,
         revision: result.info.revision ?? null,
       };
@@ -1411,7 +1399,7 @@ async function startScan(): Promise<void> {
         previous = inMemory ?? storedBaseline;
       }
       const comparison: CompletedScan['comparison'] = previous === null ? null :
-        previous.unidentified > 0 || unidentified > 0 ? { kind: 'unavailable', previousAt: previous.scannedAt } :
+        previous.unidentified > 0 || unidentifiedCount > 0 ? { kind: 'unavailable', previousAt: previous.scannedAt } :
           { kind: 'compared', previousAt: previous.scannedAt, data: compareScans(previous.groups, duplicates.groups) };
       // With a list below, the summary stays one line; the date is on the next visit's "last scan".
       const scannedLine = duplicates.groups.length === 0 ? `\nScanned ${formatDate(scannedAt)}.` : '';
@@ -1424,9 +1412,9 @@ async function startScan(): Promise<void> {
         scannedAt,
         cacheRef,
         groups: duplicates.groups,
-        totalTracks,
-        unidentified,
-        notes: scanNotes,
+        totalTracks: trackCount,
+        unidentified: unidentifiedCount,
+        notes: scanCaveats,
         cached: saved,
         modified: result.info.modified,
         revision: result.info.revision ?? null,

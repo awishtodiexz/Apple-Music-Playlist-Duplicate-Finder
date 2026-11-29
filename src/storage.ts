@@ -239,7 +239,7 @@ export function saveScanWindowPreference(enabled: boolean): void {
 // new window's startup scan does, so it is written here; the pop-out's storage
 // listener picks it up. Each tab has its own entry so simultaneous handoffs cannot
 // overwrite one another. A request older than 45 seconds never arrived.
-export const scanRequestKey = 'amdf:scan-request:v1';
+const scanRequestKey = 'amdf:scan-request:v1';
 export const scanRequestKeyForTab = (tabId: number): string => `${scanRequestKey}:${tabId}`;
 const scanRequestMaxAgeMs = 45_000;
 
