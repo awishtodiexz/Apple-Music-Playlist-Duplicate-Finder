@@ -33,4 +33,5 @@ Apple Music Playlist Duplicate Finder is a read-only Manifest V3 Chrome/Edge ext
 
 - Work on `main`. Do not commit, push, branch, stash, reset or clean unless the user asks.
 - Run `npm run check` before calling work complete. Run `npm run coverage` when touching `src/`.
+- Compact results-header copy must preserve the browser suite’s first-row and row-count assertions at 380px; even a short note can push rows below the fold if it wraps.
 - Read `docs/ARCHITECTURE.md` and `docs/DEVELOPMENT.md` before changing the bridge, reader or storage.

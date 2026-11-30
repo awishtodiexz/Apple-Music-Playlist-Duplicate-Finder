@@ -4,7 +4,7 @@ Apple Music Playlist Duplicate Finder is an operate surface: a compact utility p
 
 ## Principles
 
-1. **Evidence before decoration.** Every row explains the exact Apple Music ID match before asking for attention.
+1. **Evidence before decoration.** The results state the exact Apple Music ID rule once, and deviations from it are marked before asking for attention.
 2. **One continuous session sheet.** Hairlines, aligned columns and measured rhythm replace nested cards and dashboard tiles.
 3. **Small-surface native quality.** The popup is designed for 380px first, then adapts down to 240px in a pop-out instead of stretching into a desktop layout.
 4. **Read-only clarity.** Selection only builds a local review plan. Removal always remains in Apple Music.
@@ -12,23 +12,23 @@ Apple Music Playlist Duplicate Finder is an operate surface: a compact utility p
 
 ## Color
 
-Light mode uses warm technical paper; dark mode uses a control-room ink surface. Accent color is a disciplined signal red. Amber marks possible versions and incomplete identification. Blue marks local review-list selection.
+Light mode uses crisp neutral light surfaces; dark mode uses a control-room ink surface. Accent color is a disciplined signal red. Amber marks possible versions and incomplete identification. Blue marks local review-list selection.
 
 ### Light tokens
 
-- `--bg: #f2ede3` warm paper
-- `--surface: #fbf7ee` raised session sheet
-- `--surface-raised: #fffdf8` fields and controls
-- `--ink: #15181d`
-- `--muted: #48525f`
-- `--line: #d7d0c1`
-- `--strong-line: #a9a293`
+- `--bg: #f6f7f9` neutral light canvas
+- `--surface: #ffffff` raised surface and header
+- `--surface-raised: #ffffff` fields and controls
+- `--ink: #111418`
+- `--muted: #505966`
+- `--line: #e2e5ea`
+- `--strong-line: #b9c0ca`
 - `--accent: #a82148`
 - `--accent-deep: #8c1b3c`
-- `--accent-soft: #f1dce2`
+- `--accent-soft: #fae8ee`
 - `--amber: #8a5603`
-- `--amber-soft: #eadfc5`
-- `--blue: #526f93`
+- `--amber-soft: #fef3dc`
+- `--blue: #3b6399`
 - `--on-accent: #ffffff`
 
 ### Dark tokens
@@ -80,7 +80,7 @@ The popup body is fixed at 380px because Chrome toolbar-popup autosizing breaks 
 
 ### Session header
 
-A slim dark header carries the circular duplicate mark, product name and theme control. It is intentionally quieter than the scan outcome below. Below 280px the circular mark steps aside so the wordmark stays on one clean line; the wordmark and theme control always remain.
+A slim theme-aware header carries the circular duplicate mark, product name and theme control. It matches the active light or dark surface and stays quieter than the scan outcome below. Below 280px the circular mark steps aside so the wordmark stays on one clean line; the wordmark and theme control always remain.
 
 ### Scan summary
 
@@ -90,7 +90,7 @@ The summary enters with one short opacity-and-vertical motion (`outcome-in`, 260
 
 ### Scan progress
 
-Progress is a measured ruler. The native progress element keeps the accessibility semantics; the repeating ticks are measurement marks, not surface decoration. The accent fill must remain visible for determinate scans and moves with the numeric percentage. Do not add border/overflow/background directly to the `progress` element; those properties suppress Chromium's progress-value rendering. Use the progress-bar pseudo-element for the track. The scan action has a deliberate sizing matrix: the first scan is full-width because it is the task; the inert scanning button is hidden and Cancel scan becomes the live full-width action; failure and clean/empty/unchecked outcomes keep a full-width recovery action; after duplicate results, Scan again becomes a compact recovery action so the evidence list leads. It remains accent-filled because the project contract requires that affordance.
+Active scans present a dedicated status card with a static accent dot, tabular progress metrics, and a smooth pill progress bar. The native progress element keeps the accessibility semantics; the accent fill remains visible for determinate scans and moves with the numeric percentage. Do not add border/overflow/background directly to the `progress` element; those properties suppress Chromium's progress-value rendering. Use the progress-bar pseudo-element for the track. While scanning, the inert scan button is hidden and Cancel scan becomes a full-width secondary action. After results appear, Scan again stays full-width and accent-filled while the session log stays collapsed by default unless an error or warning needs attention.
 
 ### Duplicate rows
 
@@ -99,7 +99,7 @@ Each collapsed row contains:
 - a generated album-color tile;
 - song and artist;
 - copy count;
-- exact or possible-version evidence;
+- possible-version evidence when a same-title deviation exists;
 - expansion chevron.
 
 Rows remain compact enough for at least three complete rows in the first 640px-tall results viewport.
@@ -108,7 +108,7 @@ Rows remain compact enough for at least three complete rows in the first 640px-t
 
 Apple artwork cannot be shipped or fetched as a remote extension asset under the current security contract. Tiles are deterministic local compositions generated from the Apple Music ID and, when available, the sanitized Apple Music artwork background color. They are evidence-aware visual identifiers, not pretend thumbnails and never remote imagery.
 
-Each tile uses a diagonal two-hue field, small offset circles, an orbital ring and one horizontal measurement line. Composition variables vary by identity. Do not weaken the CSP or add network access to replace these tiles.
+Each tile uses a diagonal two-hue field with an orbital ring and centered dot. Hue varies by identity. Do not weaken the CSP or add network access to replace these tiles.
 
 ### Position ruler
 
@@ -124,7 +124,7 @@ The positions line keeps the first occurrence visibly separate from later copies
 
 ### Possible versions
 
-Rows that share displayed song and artist but have different Apple Music IDs are marked `Possible version` in amber, with structured same-title/different-ID and album evidence visible without expansion; the album evidence wraps as its own measured line at narrow widths instead of breaking arbitrarily after the separator. The expanded comparison note also names the Apple Music ID that separates the versions. Exact rows use quieter neutral evidence text so the deviation carries the loud color. They remain separate exact-ID groups and are never merged. Expanded rows can compare the two versions side by side using ID, copy count, album and duration.
+Rows that share displayed song and artist but have different Apple Music IDs are marked `Possible version` in amber, with structured same-title/different-ID and album evidence visible without expansion; the album evidence wraps as its own measured line at narrow widths instead of breaking arbitrarily after the separator. The expanded comparison note also names the Apple Music ID that separates the versions. Exact matching is stated once beside the results instead of repeated on every row, so the deviation carries the loud color. Possible-version rows remain separate exact-ID groups and are never merged. Expanded rows can compare the two versions side by side using ID, copy count, album and duration.
 
 ### Review list
 
@@ -132,14 +132,14 @@ Selection creates a local, read-only review list. It never checks off, deletes o
 
 - `Select visible` applies to the currently filtered result set.
 - Selected rows receive an external blue measurement edge and subtle blue tint, leaving the position-ruler origin unobstructed.
-- Row actions are `Copy evidence` and `Add to review list` / `Remove from list`.
-- The review bar is a plain control row, not a nested tinted box: the count is blue mono measurement text, followed by standard Copy plan, CSV and Clear controls.
-- Copy plan text explains that the extension is read-only and manual removal happens only in Apple Music.
+- Row actions are `Copy details` and `Select` / `Selected`, spanning the row cleanly.
+- The selection bar is a plain control row, not a nested tinted box: the count is blue mono measurement text, followed by standard Copy selected, CSV and Clear controls.
+- Copy selected text explains that the extension is read-only and manual removal happens only in Apple Music. It carries the Apple Music ID plus album and duration evidence when available.
 - Bulk selection does not re-render the list, so expanded rows stay open.
 
 ### Filtering and export
 
-Search is immediate and debounced only for keystroke bursts. Filters include minimum copies and match type. Sort supports playlist order, copy count, song and artist. Copy and CSV export always describe their filtered scope.
+Search is immediate and debounced only for keystroke bursts. Filters include minimum copies and match type. Sort supports playlist order, copy count, song and artist. Copy and CSV export always describe their filtered scope. Copy text carries the Apple Music ID beside positions; CSV appends Apple Music ID, album and duration columns after the original position columns.
 
 ## States
 
