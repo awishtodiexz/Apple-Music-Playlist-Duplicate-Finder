@@ -700,3 +700,18 @@ test('raw response body consumption rechecks the route before success', async ()
   resolveBody({ data: [song()], meta: { total: 1 } });
   assert.deepEqual(await pending, { ok: false, code: 'PAGE_CHANGED' });
 });
+
+test('whitespace-padded oversized text falls back instead of returning blank spaces', async () => {
+  const padded = ' '.repeat(2005) + 'Real text';
+  setup(() => ({
+    data: [{
+      id: '100', type: 'songs',
+      attributes: { name: padded, artistName: padded, albumName: padded },
+    }],
+    meta: { total: 1 },
+  }));
+  const reply = await page();
+  assert.equal(reply.tracks[0]?.name, 'Unknown song');
+  assert.equal(reply.tracks[0]?.artist, 'Unknown artist');
+  assert.equal(reply.tracks[0]?.albumName, undefined);
+});

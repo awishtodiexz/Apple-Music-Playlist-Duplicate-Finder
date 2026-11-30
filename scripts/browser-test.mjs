@@ -201,6 +201,7 @@ try {
       assert.equal(await popup.locator('#playlist-name').textContent(), '<img src=x onerror=alert(1)> My playlist');
       assert.equal(await popup.locator('img').count(), 0);
       await recordStatus(popup);
+      assert.equal(await popup.locator('#status-detail').textContent(), 'Find songs listed more than once. Keep this open while scanning.');
       await popup.locator('#scan').click();
       await popup.getByRole('heading', { name: 'Scanning playlist…', exact: true }).waitFor();
       await popup.waitForFunction(() => !document.querySelector('#scan').disabled);
@@ -220,6 +221,10 @@ try {
       assert.equal(await popup.locator('#status').getAttribute('aria-live'), null);
       await popup.waitForFunction(() => /Scan complete/.test(document.querySelector('#status-announcer').textContent));
       assert.equal(await popup.locator('#duplicate-list li').count(), 1);
+      assert.equal(await popup.locator('.song-details').evaluate(el => el.open), false);
+      assert.equal(await popup.locator('.positions').count(), 0);
+      await openSongRows();
+      assert.equal(await popup.locator('.song-details').evaluate(el => el.open), true);
       assert.equal(plain(await popup.locator('.positions').textContent()), 'Playlist positions: #1 first · #101 · #245');
       assert.equal(await popup.locator('.song').textContent(), 'Numb');
       assert.equal(await popup.locator('.artist').textContent(), 'Linkin Park');
@@ -227,12 +232,8 @@ try {
       assert.equal(plain(await popup.locator('.keep').textContent()), '#1 first ·');
       assert.equal(plain(await popup.locator('.extras').textContent()), ' #101 · #245');
       // The matching rule is always on screen next to the results heading, and no row is flagged.
-      assert.match(await popup.locator('#results-note').textContent(), /Apple Music ID.*not title.*Positions are where/);
-      assert.equal(await popup.locator('#results-note').isVisible(), false);
-      await popup.locator('#scan-details > summary').click();
+      assert.equal(await popup.locator('#results-note').textContent(), 'Matched by ID');
       assert.equal(await popup.locator('#results-note').isVisible(), true);
-      await popup.locator('#scan-details > summary').click();
-      assert.equal(await popup.locator('.song-details').evaluate(el => el.open), false);
       assert.equal(await popup.locator('#summary-title').textContent(), '1 song repeats');
       assert.equal(await popup.locator('#summary-detail').textContent(), '2 extra copies · 245 songs scanned');
       // The window title carries the scan outcome so a background scan window is
@@ -292,6 +293,7 @@ try {
     await open('duplicates', '/us/playlist/fixture/pl.fixture');
     await scan();
     assert.equal(await popup.locator('#status-title').textContent(), 'Scan complete');
+    await openSongRows();
     assert.equal(plain(await popup.locator('.positions').textContent()), 'Playlist positions: #1 first · #101 · #245');
     const catalogPaths = await apple.evaluate(() => window.requests);
     assert.equal(catalogPaths.length, 5);
@@ -312,6 +314,7 @@ try {
     await popup.goto(popupUrl);
     await popup.waitForFunction(() => /Scan again to refresh/.test(document.querySelector('#status-detail').textContent));
     assert.equal(await popup.locator('#status-title').textContent(), 'Showing last scan');
+    await openSongRows();
     assert.equal(plain(await popup.locator('.positions').textContent()), 'Playlist positions: #1 first · #101 · #245');
     await captureEvidence(popup, `regionless-restored-${apiMode}.png`, { fullPage: true });
     await apple.evaluate(() => { window.storefrontId = 'gb'; });
@@ -431,22 +434,22 @@ try {
     assert.match(copied, /Numb — Linkin Park — 3 copies — positions 1, 101, 245/);
     assert.equal(await popup.locator('#results-feedback').textContent(), 'Copied all 1 song.');
 
-    // Per-group copy carries only that song's positions.
+    // Per-group copy carries only that song's positions and evidence.
     await popup.evaluate(() => { window.__copiedResults = null; });
     await openSongRows();
     await popup.getByRole('button', { name: 'Copy Numb by Linkin Park' }).click();
     await popup.waitForFunction(() => Boolean(window.__copiedResults));
     const copiedGroup = await popup.evaluate(() => window.__copiedResults);
-    assert.equal(copiedGroup, 'Numb — Linkin Park\n3 copies · positions 1, 101, 245');
+    assert.equal(copiedGroup, 'Numb — Linkin Park\n3 copies · positions 1, 101, 245\nApple Music ID: 123');
     // The confirmation is on the row's own button, announced, and never written above the list.
     const rowCopy = popup.locator('.copy-group');
     assert.equal(await rowCopy.textContent(), 'Copied');
     assert.equal(await rowCopy.getAttribute('aria-label'), 'Copied Numb by Linkin Park');
     assert.equal(await popup.locator('#results-announcer').textContent(), 'Copied Numb by Linkin Park.');
     assert.equal(await popup.locator('#results-feedback').textContent(), 'Copied all 1 song.', 'a row copy leaves the list feedback alone');
-    await popup.waitForFunction(() => document.querySelector('.copy-group').textContent === 'Copy evidence', null, { timeout: 5_000 });
+    await popup.waitForFunction(() => document.querySelector('.copy-group').textContent === 'Copy details', null, { timeout: 5_000 });
     assert.equal(await rowCopy.getAttribute('aria-label'), 'Copy Numb by Linkin Park');
-    assert.equal(await rowCopy.textContent(), 'Copy evidence');
+    assert.equal(await rowCopy.textContent(), 'Copy details');
 
     const downloadPromise = popup.waitForEvent('download');
     await openOptions();
@@ -456,16 +459,19 @@ try {
     const downloadPath = await download.path();
     assert.ok(downloadPath);
     const csv = await readFile(downloadPath, 'utf8');
-    assert.match(csv, /Song,Artist,Copies,Extra copies,Positions\r\nNumb,Linkin Park,3,2,1 101 245/);
+    assert.match(csv, /Song,Artist,Copies,Extra copies,Positions,Apple Music ID,Album,Duration\r\nNumb,Linkin Park,3,2,1 101 245,123,,/);
     assert.equal(csv.charCodeAt(0), 0xFEFF); // Excel-friendly UTF-8 BOM
     assert.equal(await popup.locator('#results-feedback').textContent(), 'Downloaded all 1 song as CSV.');
 
-    // The read-only review list selects visible rows, copies a manual plan, exports UTF-8 CSV, and clears safely.
+    // The read-only selection bar selects visible rows, copies selected songs, exports UTF-8 CSV, and clears safely.
     await popup.getByRole('button', { name: 'Select visible', exact: true }).click();
-    assert.equal(await popup.locator('#plan-count').textContent(), '1 song in review list');
-    await popup.getByRole('button', { name: 'Copy plan', exact: true }).click();
+    assert.equal(await popup.locator('#plan-count').textContent(), '1 song selected');
+    await popup.evaluate(() => { window.__copiedResults = null; });
+    await popup.getByRole('button', { name: 'Copy selected', exact: true }).click();
     await popup.waitForFunction(() => Boolean(window.__copiedResults));
     assert.match(await popup.evaluate(() => window.__copiedResults), /Manual review plan —/);
+    assert.match(await popup.evaluate(() => window.__copiedResults), /Later copies to review: #101 #245/);
+    assert.match(await popup.evaluate(() => window.__copiedResults), /Apple Music ID: 123/);
     const planDownloadPromise = popup.waitForEvent('download');
     await popup.getByRole('button', { name: 'CSV', exact: true }).click();
     const planDownload = await planDownloadPromise;
@@ -528,7 +534,8 @@ try {
 
     // A completed scan survives closing and reopening the popup.
     await popup.goto(popupUrl);
-    await popup.getByRole('heading', { name: 'Showing last scan' }).waitFor();
+    await popup.waitForFunction(() => document.querySelector('#status-title').textContent === 'Showing last scan');
+    assert.equal(await popup.locator('#scan-details').evaluate(el => el.open), false);
     assert.equal(await popup.locator('#duplicate-list li').count(), 1);
     await popup.waitForFunction(() => /Scan again to refresh/.test(document.querySelector('#status-detail').textContent));
     assert.match(await popup.locator('#status-detail').textContent(), /Scanned .*Scan again to refresh/);
@@ -578,7 +585,7 @@ try {
     assert.equal(await popup.evaluate(() => window.__badge), '');
     await apple.evaluate(() => history.replaceState({}, '', '/us/library/playlist/p.fixture'));
     await popup.goto(popupUrl);
-    await popup.getByRole('heading', { name: 'Showing last scan' }).waitFor();
+    await popup.waitForFunction(() => document.querySelector('#status-title').textContent === 'Showing last scan');
     // The cached paint is immediate; wait for the reconnect to finish before clearing.
     await popup.waitForFunction(() => document.querySelector('#scan').textContent === 'Scan again');
 
@@ -624,6 +631,7 @@ try {
     assert.match(await popup.locator('#status-detail').textContent(), /could not be reached/);
     assert.match(await popup.locator('#status-detail').textContent(), /Showing your last scan from/);
     assert.equal(await popup.locator('#duplicate-list li').count(), 1);
+    await openSongRows();
     assert.equal(plain(await popup.locator('.positions').textContent()), 'Playlist positions: #1 first · #101 · #245');
     assert.equal(await popup.evaluate(() => window.__badge), '1');
     await openSettings();
@@ -640,7 +648,7 @@ try {
     await popup.locator('#scan').click();
     await popup.waitForFunction(() => !document.querySelector('#cancel').hidden);
     assert.equal(await popup.evaluate(() => window.__badge), '1');
-    // While scanning, the inert primary is hidden and Cancel is the one live accent control.
+    // While scanning, the inert primary is hidden and Cancel is a quiet full-width secondary control.
     const scanning = await popup.evaluate(() => {
       const scan = document.querySelector('#scan');
       const actions = getComputedStyle(document.querySelector('.actions'));
@@ -649,8 +657,8 @@ try {
     });
     assert.equal(scanning.disabled, true);
     assert.equal(scanning.actions, 'none');
-    assert.equal(scanning.cancelBorder, '0px');
-    assert.ok(['rgb(168, 33, 72)', 'rgb(140, 27, 60)'].includes(scanning.cancelFill), scanning.cancelFill);
+    assert.equal(scanning.cancelBorder, '1px');
+    assert.notEqual(scanning.cancelFill, 'rgb(168, 33, 72)');
     await apple.waitForFunction(() => window.requests.some(path => path.includes('/tracks?')));
     // A scan window's title reports live progress while the scan runs in the background.
     await popup.waitForFunction(() => /^Scanning playlist · \d+% — Apple Music Playlist Duplicate Finder$/.test(document.title));
@@ -671,7 +679,7 @@ try {
     await apple.waitForFunction(() => window.requests.some(path => path.includes('/tracks?')));
     await apple.evaluate(() => { window.fixtureDelay = 25; });
     await popup.goto(popupUrl);
-    await popup.getByRole('heading', { name: 'Showing last scan' }).waitFor();
+    await popup.waitForFunction(() => document.querySelector('#status-title').textContent === 'Showing last scan');
     assert.equal(await popup.locator('#duplicate-list li').count(), 1);
     assert.equal(await popup.evaluate(() => window.__badge), '1');
     await popup.waitForFunction(() => document.querySelector('#scan').textContent === 'Scan again');
@@ -707,7 +715,7 @@ try {
     // metadata response resurrect a cached-scan status.
     await apple.evaluate(() => { window.scenario = 'duplicates'; window.fixtureDelay = 2_000; });
     await popup.goto(popupUrl);
-    await popup.getByRole('heading', { name: 'Showing last scan' }).waitFor();
+    await popup.waitForFunction(() => document.querySelector('#status-title').textContent === 'Showing last scan');
     await openSettings();
     await popup.getByRole('button', { name: 'Clear results' }).click();
     await popup.getByRole('heading', { name: 'Results cleared', exact: true }).waitFor();
@@ -863,7 +871,7 @@ try {
       if (scenario === 'empty') {
         assert.notEqual(await popup.evaluate(() => localStorage.getItem('amdf:last-scan:v1')), null);
         await popup.goto(popupUrl);
-        await popup.getByRole('heading', { name: 'Showing last scan' }).waitFor();
+        await popup.waitForFunction(() => document.querySelector('#status-title').textContent === 'Showing last scan');
         await popup.waitForFunction(() => document.querySelector('#scan').textContent === 'Scan again');
         await openSettings();
         await popup.getByRole('button', { name: 'Clear results' }).click();
@@ -882,7 +890,7 @@ try {
     await openSettings();
     assert.equal(await popup.locator('#clear-results').isVisible(), true);
     await popup.goto(popupUrl);
-    await popup.getByRole('heading', { name: 'Showing last scan' }).waitFor();
+    await popup.waitForFunction(() => document.querySelector('#status-title').textContent === 'Showing last scan');
     // The cached paint is immediate; let the reconnect finish before clearing so
     // this assertion checks Clear itself, not an in-flight connection update.
     await popup.waitForFunction(() => document.querySelector('#scan').textContent === 'Scan again');
@@ -986,6 +994,7 @@ try {
     await apple.evaluate(() => { window.scenario = 'duplicates'; });
     await scan();
     assert.equal(await popup.locator('#duplicate-list li').count(), 1);
+    await openSongRows();
     assert.equal(plain(await popup.locator('.positions').textContent()), 'Playlist positions: #1 first · #101 · #245');
 
     await open('unknown');
@@ -1044,6 +1053,7 @@ try {
     // rejection must not overwrite the new scan or cause an unhandled exception.
     await apple.waitForFunction(() => window.lateFailures > 0);
     assert.equal(await popup.locator('#status-title').textContent(), 'Scan complete');
+    await openSongRows();
     assert.equal(plain(await popup.locator('.positions').textContent()), 'Playlist positions: #1 first · #101 · #245');
     if (apiMode === 'v3') assert.ok(await apple.evaluate(() => window.abortedRequests > 0));
     console.log(`PASS (${apiMode}): consistency warning, huge playlist refusal, prompt cancellation, late failure isolation and successful rescan`);
@@ -1090,7 +1100,11 @@ try {
     await scan();
     assert.match(await popup.locator('#status-detail').textContent(), /1,200 repeated songs/);
     assert.equal(await popup.locator('#duplicate-list li').count(), 50);
+    const firstSong = popup.locator('.song-details').first();
+    await firstSong.locator('summary').click();
     assert.equal(await popup.locator('.counts').first().textContent(), '2 copies · 1 extra');
+    await firstSong.locator('summary').click();
+    assert.equal(await firstSong.evaluate(el => el.open), false);
     assert.equal(await popup.locator('#show-more').textContent(), 'Show 50 more songs');
     assert.equal(await popup.locator('#show-all').textContent(), 'Show all 1,200');
     assert.equal(await popup.locator('#show-all').getAttribute('aria-label'), 'Show all 1,200 repeated songs');
@@ -1122,6 +1136,7 @@ try {
     });
     await popup.locator('#results-search').fill('Numb');
     assert.equal(await popup.locator('#duplicate-list li').count(), 3);
+    await openSongRows();
     assert.deepEqual(await popup.locator('.lookalike').allTextContents(), [
       'Different Apple Music songs with the same title and artist · ID 1000',
       'Different Apple Music songs with the same title and artist · ID 1100',
@@ -1216,11 +1231,12 @@ try {
       return performance.now() - started;
     });
     assert.equal(await popup.locator('#duplicate-list li').count(), 1200);
-    assert.equal(plain(await popup.locator('.positions').last().textContent()), 'Playlist positions: #1,200 first · #2,400');
     assert.equal(await popup.locator('#show-all').isVisible(), false);
     assert.equal(await popup.locator('#show-more').isVisible(), false);
     assert.equal(await popup.evaluate(() => [...document.querySelectorAll('#duplicate-list li')].indexOf(document.activeElement)), 100,
       'focus moves to the first newly shown row');
+    await popup.locator('.song-details').last().locator('summary').click();
+    assert.equal(plain(await popup.locator('.positions').last().textContent()), 'Playlist positions: #1,200 first · #2,400');
     assert.equal(await popup.locator('#results-feedback').textContent(), 'Showing 1,200 of 1,200.');
     // Generous bound: real renders are ~75-100ms, but shared CPU has measured 700ms+ on an identical build.
     assert.ok(showAllMs < 500, `Showing all 1,200 groups took ${showAllMs.toFixed(0)}ms`);
@@ -1277,8 +1293,8 @@ try {
     await scan();
     assert.equal(await popup.locator('#duplicate-list li').count(), 1);
     assert.match(await popup.locator('#status-detail').textContent(), /6,000 songs checked · 1 repeated song · 5,999 extra copies/);
-    assert.match(plain(await popup.locator('.positions').textContent()), /· \+5,950 more$/);
     await openSongRows();
+    assert.match(plain(await popup.locator('.positions').textContent()), /· \+5,950 more$/);
     assert.equal(await popup.getByRole('button', { name: 'Show all 6,000 positions' }).isVisible(), true);
     const heights = await popup.evaluate(() => document.scrollingElement.scrollHeight);
     assert.equal(await popup.locator('.more-positions').getAttribute('aria-expanded'), 'false');
@@ -1337,12 +1353,12 @@ try {
   let theme = await themeState();
   assert.equal(theme.attr, 'auto');
   assert.equal(theme.label, 'Theme: Auto');
-  assert.equal(theme.bg, '#f2ede3');
+  assert.equal(theme.bg, '#f6f7f9');
   await popup.locator('#theme-toggle').click();
   theme = await themeState();
   assert.equal(theme.attr, 'light');
   assert.equal(theme.stored, 'light');
-  assert.equal(theme.bg, '#f2ede3');
+  assert.equal(theme.bg, '#f6f7f9');
   await popup.locator('#theme-toggle').click();
   theme = await themeState();
   assert.equal(theme.attr, 'dark');
@@ -1359,11 +1375,11 @@ try {
   theme = await themeState();
   assert.equal(theme.attr, 'auto');
   assert.equal(theme.stored, 'auto');
-  assert.equal(theme.bg, '#f2ede3');
+  assert.equal(theme.bg, '#f6f7f9');
   await popup.emulateMedia({ colorScheme: 'dark' });
   assert.equal((await themeState()).bg, '#0f1419');
   await popup.emulateMedia({ colorScheme: 'light' });
-  assert.equal((await themeState()).bg, '#f2ede3');
+  assert.equal((await themeState()).bg, '#f6f7f9');
   console.log('PASS: theme control defaults to Auto, explicit Light/Dark overrides the system, persists across reloads, and Auto follows the system live');
 
   // Large cached-scan restore: a 50,000-track / 25,000-group result set is the
@@ -1432,9 +1448,10 @@ try {
   };
   await popup.evaluate(cache => localStorage.setItem('amdf:last-scan:v1', JSON.stringify(cache)), longScan);
   await popup.goto(popupUrl);
-  await popup.getByRole('heading', { name: 'Showing last scan' }).waitFor();
+  await popup.waitForFunction(() => document.querySelector('#status-title').textContent === 'Showing last scan');
   await popup.waitForFunction(() => !document.querySelector('#scan').disabled);
   assert.equal(await popup.locator('#duplicate-list li').count(), 5);
+  await openSongRows();
   const unusual = await popup.evaluate(() => ({
     dirs: [...document.querySelectorAll('.song')].map(el => el.getAttribute('dir')),
     directions: [...document.querySelectorAll('.song')].map(el => getComputedStyle(el).direction),
@@ -1474,6 +1491,7 @@ try {
   await captureEvidence(popup, 'ui-long-dark.png', { fullPage: true });
   await popup.locator('#theme-toggle').click();
   assert.equal(await popup.evaluate(() => document.documentElement.dataset.theme), 'auto');
+  await openSongRows();
 
   // Text, control borders and the focus ring keep >= 4.5:1 / 3:1 contrast in
   // both themes, including the themed placeholder that native inputs otherwise
@@ -1915,6 +1933,12 @@ try {
   await popup.goto(popupUrl);
   await popup.waitForFunction(() => !document.querySelector('#scan').disabled);
   assert.equal(await popup.locator('#scan-window').isChecked(), true);
+  assert.equal(await popup.locator('#status-detail').textContent(), 'Find songs listed more than once. Scanning opens in a separate window.');
+  await openSettings();
+  await popup.locator('#scan-window').uncheck();
+  assert.equal(await popup.locator('#status-detail').textContent(), 'Find songs listed more than once. Keep this open while scanning.');
+  await popup.locator('#scan-window').check();
+  assert.equal(await popup.locator('#status-detail').textContent(), 'Find songs listed more than once. Scanning opens in a separate window.');
   await popup.locator('#scan').click();
   await popup.waitForFunction(() => window.__createdWindow);
   const handedOff = await popup.evaluate(() => window.__createdWindow);
@@ -2336,6 +2360,107 @@ try {
     'a regionless catalog handoff must carry its resolved storefront');
   await apple.evaluate(() => { delete window.storefrontId; });
   console.log('PASS: clear-vs-focus race, focus-during-scan dedupe, and regionless storefront handoff pinning');
+
+  // Regression checks: plan Clear focus handoff, zero-duration rendering, non-playlist tab close,
+  // updated regionless storefront handoff, and progress-tick focus stability on Session log.
+  await popup.evaluate(() => localStorage.clear());
+  const regWin = await openFreshPinned({ scenario: 'duplicates', delay: 25 });
+  await regWin.evaluate(() => {
+    const positions = Array.from({ length: 65 }, (_, index) => index + 1);
+    positions.push(500);
+    const cached = {
+      version: 1, playlistId: 'p.fixture', playlistName: 'Zero duration', scannedAt: Date.now(),
+      groups: [{
+        identity: 'catalog:900', name: 'Zero Track', artist: 'Dr.',
+        albumName: 'שלום', durationMs: 0, artworkColor: '#1a2b3c',
+        positions, copies: positions.length, extraCopies: positions.length - 1,
+      }],
+      unidentified: 0, totalTracks: 500, countVerified: true, modificationChecked: true, notes: '',
+    };
+    localStorage.setItem('amdf:last-scan:v1', JSON.stringify(cached));
+  });
+  await regWin.goto(popupUrl + '?tab=1');
+  await regWin.waitForFunction(() => document.querySelectorAll('#duplicate-list li').length === 1);
+  await regWin.locator('#duplicate-list li details > summary').click();
+  assert.match(await regWin.locator('.track-metadata').textContent(), /Duration:0:00/);
+  assert.equal(await regWin.locator('.track-metadata [dir="auto"]').textContent(), 'שלום',
+    'album metadata must preserve RTL direction with dir=auto');
+  const lastTickLeft = await regWin.evaluate(() => {
+    const ticks = [...document.querySelectorAll('.position-ruler .tick')];
+    return parseFloat(ticks[ticks.length - 1]?.style.left || '0');
+  });
+  assert.ok(lastTickLeft >= 99, `position ruler must keep the last copy tick even when > 64 copies (got ${lastTickLeft}%)`);
+  await regWin.locator('.plan-toggle').click();
+  assert.equal(await regWin.locator('#results-announcer').textContent(), 'Selected Zero Track by Dr.',
+    'selection announcement must not double a trailing period');
+  await regWin.locator('#clear-plan').focus();
+  await regWin.locator('#clear-plan').click();
+  assert.equal(await regWin.locator('#plan-bar').isHidden(), true);
+  assert.equal(await regWin.evaluate(() => document.activeElement?.id), 'plan-visible',
+    'clearing selection must move focus off the hidden plan bar');
+  await regWin.locator('#results-search').fill('Zero');
+  const escapePrevented = await regWin.evaluate(() => {
+    const input = document.querySelector('#results-search');
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    input.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  assert.equal(escapePrevented, true, 'Escape with a search query must call preventDefault so the toolbar popup stays open');
+  assert.equal(await regWin.locator('#results-search').inputValue(), '');
+
+  // Closing a tab after it already navigated off a playlist must update from "Open a playlist" to "Apple Music tab closed".
+  await apple.evaluate(() => history.pushState({}, '', '/us/browse'));
+  await regWin.evaluate(() => { window.__tabUpdated.forEach(listener => listener(1, { status: 'complete' })); });
+  await regWin.getByRole('heading', { name: 'Open a playlist', exact: true }).waitFor();
+  await regWin.evaluate(() => {
+    chrome.tabs.get = async () => { throw new Error('No tab with id: 1'); };
+    window.__tabRemoved.forEach(listener => listener(1));
+  });
+  await regWin.getByRole('heading', { name: 'Apple Music tab closed', exact: true }).waitFor();
+  await regWin.close();
+
+  // Progress ticks must not reparent #scan-details and drop keyboard focus from its summary.
+  await popup.evaluate(() => localStorage.clear());
+  const progressFocusWin = await openFreshPinned({ scenario: 'duplicates', delay: 400 });
+  await progressFocusWin.locator('#scan').click();
+  await progressFocusWin.waitForFunction(() => !document.querySelector('#cancel').hidden);
+  await progressFocusWin.locator('#scan-details > summary').focus();
+  await apple.waitForFunction(() => window.requests.filter(path => path.includes('/tracks?')).length >= 2, null, { polling: 50 });
+  assert.equal(await progressFocusWin.evaluate(() => document.activeElement === document.querySelector('#scan-details > summary')), true,
+    'scan progress ticks must not drop focus from Session log summary');
+  await apple.evaluate(() => { window.fixtureDelay = 25; });
+  await waitScanComplete(progressFocusWin);
+  await progressFocusWin.close();
+
+  // Regionless catalog rescan updates resolvedStorefront so subsequent handoffs pin the new storefront.
+  await apple.evaluate(() => {
+    window.scenario = 'duplicates'; window.storefrontId = 'us'; window.requests = []; window.fixtureDelay = 25;
+    history.replaceState({}, '', '/playlist/fixture/pl.fixture');
+  });
+  await popup.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('amdf:scan-window:v1', 'false');
+    localStorage.setItem('amdf:test:windows', '{}');
+  });
+  await popup.goto(popupUrl);
+  await popup.waitForFunction(() => !document.querySelector('#scan').disabled);
+  await apple.evaluate(() => { window.storefrontId = 'gb'; });
+  await popup.locator('#scan').click();
+  await waitScanComplete(popup);
+  await popup.waitForFunction(() => !document.querySelector('#scan').disabled);
+  await popup.evaluate(() => {
+    window.__createdWindow = null;
+    localStorage.setItem('amdf:scan-window:v1', 'true');
+    const option = document.querySelector('#scan-window');
+    option.checked = true;
+    option.dispatchEvent(new Event('change'));
+  });
+  await popup.locator('#scan').click();
+  await popup.waitForFunction(() => window.__createdWindow);
+  assert.equal(new URL(await popup.evaluate(() => window.__createdWindow.url)).searchParams.get('storefront'), 'gb',
+    'a regionless catalog handoff after a storefront switch must carry the updated storefront');
+  await apple.evaluate(() => { delete window.storefrontId; });
+  console.log('PASS: zero-duration display, Clear plan focus, non-playlist tab close, progress focus stability, and updated regionless storefront handoff');
 
   assert.deepEqual([...requestOrigins].sort(), ['https://music.apple.com', 'https://playlist-duplicate-finder.test'],
     'the popup and fixtures must not contact any other origin');

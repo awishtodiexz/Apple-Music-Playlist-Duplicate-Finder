@@ -165,10 +165,8 @@ await popup.evaluate(() => {
   window.scrollTo(0, 0);
 });
 await shot('07-dark-results');
-await popup.evaluate(() => {
-  document.querySelectorAll('.song-details').forEach((details, index) => { details.open = index < 3; });
-  window.scrollTo(0, 0);
-});
+for (const index of [0, 1, 2]) await popup.locator('.song-details').nth(index).locator('summary').click();
+await popup.evaluate(() => window.scrollTo(0, 0));
 await shot('08-dark-expanded');
 
 // Narrow pop-out reflow.

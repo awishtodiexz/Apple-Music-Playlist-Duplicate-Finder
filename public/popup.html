@@ -34,10 +34,9 @@
         <summary><span>Session log</span><span class="summary-cue" aria-hidden="true"></span></summary>
         <section id="status">
           <h2 id="status-title">Connecting to Apple Music…</h2>
-          <p id="status-detail">Keep this open while scanning.</p>
+          <p id="status-detail">Find songs listed more than once.</p>
           <p id="status-problem" hidden></p>
           <p id="status-code" hidden></p>
-          <p id="results-note" hidden>Matched by Apple Music ID, not title. Positions are where each copy sits in the playlist.</p>
           <progress id="scan-progress" aria-label="Playlist scan progress" hidden></progress>
         </section>
       </details>
@@ -53,6 +52,7 @@
       <section id="results" hidden aria-labelledby="results-title">
         <div class="results-heading">
           <h2 id="results-title" tabindex="-1">Repeated songs</h2>
+          <p id="results-note" hidden>Matched by ID</p>
         </div>
         <div id="results-controls">
           <div id="results-toolbar">
@@ -64,8 +64,8 @@
               <button id="plan-visible" class="secondary plan-visible" type="button">Select visible</button>
             </div>
             <div id="plan-bar" hidden>
-              <span id="plan-count">0 in review list</span>
-              <button id="copy-plan" class="secondary" type="button">Copy plan</button>
+              <span id="plan-count">0 selected</span>
+              <button id="copy-plan" class="secondary" type="button">Copy selected</button>
               <button id="download-plan" class="secondary" type="button">CSV</button>
               <button id="clear-plan" class="text-action" type="button">Clear</button>
             </div>
@@ -117,9 +117,12 @@
         <button id="clear-results" class="secondary" type="button" hidden>Clear results</button>
         <label id="scan-window-option" class="check-option" for="scan-window"><input id="scan-window" type="checkbox" checked> Scan in a separate window</label>
       </details>
-      <span class="read-only-note">Read-only. Removal stays in Apple Music</span> <span id="version" class="version"></span>
-      <span id="popout-separator" aria-hidden="true" hidden>·</span>
-      <button id="pop-out" class="link-button" type="button" hidden>Open in a window</button>
+      <span class="read-only-note">Read-only. Removal stays in Apple Music</span>
+      <div class="footer-meta">
+        <span id="version" class="version"></span>
+        <span id="popout-separator" aria-hidden="true" hidden>·</span>
+        <button id="pop-out" class="link-button" type="button" hidden>Open in a window</button>
+      </div>
     </footer>
   </body>
 </html>

@@ -235,16 +235,26 @@ export function formatResultsText(playlistName: string, groups: readonly Duplica
   lines.push('');
   for (const group of groups) {
     lines.push(`${songLabel(group)} — ${group.copies.toLocaleString()} ${group.copies === 1 ? 'copy' : 'copies'} ` +
-      `— positions ${group.positions.join(', ')}`);
+      `— positions ${group.positions.join(', ')} — Apple Music ID ${appleMusicId(group)}`);
   }
   return lines.join('\n');
+}
+
+function evidenceLines(group: DuplicateGroup): string[] {
+  const lines = [`Apple Music ID: ${appleMusicId(group)}`];
+  if (group.albumName) lines.push(`Album: ${group.albumName}`);
+  if (group.durationMs != null) lines.push(`Duration: ${formatDuration(group.durationMs)}`);
+  return lines;
 }
 
 /** A single group, for the per-song copy button. */
 export function formatGroupText(group: DuplicateGroup): string {
   const copies = `${group.copies.toLocaleString()} ${group.copies === 1 ? 'copy' : 'copies'}`;
-  return `${songLabel(group)}
-${copies} · positions ${group.positions.join(', ')}`;
+  return [
+    songLabel(group),
+    `${copies} · positions ${group.positions.join(', ')}`,
+    ...evidenceLines(group),
+  ].join('\n');
 }
 
 export function formatDuration(durationMs: number): string {
@@ -264,7 +274,8 @@ export function formatReviewPlan(playlistName: string, groups: readonly Duplicat
   ];
   for (const group of groups) {
     const { first, later } = splitPositions(group);
-    lines.push(`${songLabel(group)}`, `Reference: #${first.toLocaleString()}`, `Later copies to review: ${later.map(position => `#${position.toLocaleString()}`).join(' ')}`, '');
+    lines.push(`${songLabel(group)}`, `Reference: #${numberFormat.format(first)}`, `Later copies to review: ${later.map(position => `#${numberFormat.format(position)}`).join(' ')}`,
+      ...evidenceLines(group), '');
   }
   return lines.join('\n').trimEnd();
 }
@@ -282,9 +293,10 @@ function csvField(value: string): string {
 }
 
 export function toCsv(groups: readonly DuplicateGroup[]): string {
-  const rows = ['Song,Artist,Copies,Extra copies,Positions'];
+  const rows = ['Song,Artist,Copies,Extra copies,Positions,Apple Music ID,Album,Duration'];
   for (const group of groups) {
-    rows.push(`${csvField(group.name)},${csvField(group.artist)},${group.copies},${group.extraCopies},${group.positions.join(' ')}`);
+    rows.push(`${csvField(group.name)},${csvField(group.artist)},${group.copies},${group.extraCopies},${group.positions.join(' ')},` +
+      `${csvField(appleMusicId(group))},${csvField(group.albumName ?? '')},${group.durationMs != null ? formatDuration(group.durationMs) : ''}`);
   }
   return rows.join('\r\n') + '\r\n';
 }

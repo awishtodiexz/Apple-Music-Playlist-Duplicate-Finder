@@ -437,3 +437,28 @@ test('scan request writes with unavailable storage are a safe no-op', t => {
   setItem(scanRequestKeyForTab(7), 'kept');
   assert.equal(values.get(scanRequestKeyForTab(7)), 'kept');
 });
+
+test('a large cache drops optional display metadata before library IDs to stay under the size cap', () => {
+  values.clear();
+  const groups = Array.from({ length: 25_000 }, (_, index) => ({
+    identity: `catalog:${index}`,
+    libraryIds: [`i.lib${index}`],
+    name: `Song ${index}`,
+    artist: 'Artist',
+    albumName: 'Deluxe Edition Remastered Album Title ' + String(index).padStart(40, '0'),
+    durationMs: 215_000,
+    artworkColor: '#1a2b3c',
+    positions: [index * 2 + 1, index * 2 + 2],
+    copies: 2,
+    extraCopies: 1,
+  }));
+  const enriched: CachedScan = { ...scan, groups, totalTracks: 50_000 };
+  assert.ok(JSON.stringify(enriched).length > 4_500_000);
+  assert.equal(saveCachedScan(enriched), true);
+  const loaded = loadCachedScan('p.fixture');
+  assert.equal(loaded?.groups.length, 25_000);
+  assert.equal(loaded?.groups[0]?.albumName, undefined);
+  assert.equal(loaded?.groups[0]?.durationMs, undefined);
+  assert.equal(loaded?.groups[0]?.artworkColor, undefined);
+  assert.deepEqual(loaded?.groups[0]?.libraryIds, ['i.lib0']);
+});

@@ -26,10 +26,14 @@ export async function musicKitBridge(request: BridgeRequest): Promise<BridgeRepl
   const fail = (code: BridgeErrorCode, metadata: { retryAfterMs?: number } = {}): never => {
     throw { safeCode: code, ...metadata };
   };
-  const text = (value: unknown, fallback: string): string =>
-    typeof value === 'string' && value.trim() ? value.slice(0, 2000) : fallback;
-  const optionalText = (value: unknown): string | null =>
-    typeof value === 'string' && value.trim() ? value.slice(0, 2000) : null;
+  const text = (value: unknown, fallback: string): string => {
+    const sliced = typeof value === 'string' ? value.slice(0, 2000) : '';
+    return sliced.trim() ? sliced : fallback;
+  };
+  const optionalText = (value: unknown): string | null => {
+    const sliced = typeof value === 'string' ? value.slice(0, 2000) : '';
+    return sliced.trim() ? sliced : null;
+  };
   const durationMs = (value: unknown): number | null =>
     Number.isSafeInteger(value) && (value as number) >= 0 && (value as number) <= 86_400_000 ? value as number : null;
   const artworkColor = (value: unknown): string | null => {
@@ -221,6 +225,7 @@ export async function musicKitBridge(request: BridgeRequest): Promise<BridgeRepl
     };
     if (eventName) window.addEventListener(eventName, cancel, { once: true });
   });
+  void cancelled.catch(() => {});
   const disarm = (): void => {
     if (eventName && cancel) {
       window.removeEventListener(eventName, cancel);
@@ -291,6 +296,7 @@ export async function musicKitBridge(request: BridgeRequest): Promise<BridgeRepl
         reject({ safeCode: 'TIMEOUT' });
       }, operationTimeoutMs);
     });
+    void timedOut.catch(() => {});
     const assertActive = (): void => {
       if (guardFailure) fail(guardFailure);
       checkPage(storefront);

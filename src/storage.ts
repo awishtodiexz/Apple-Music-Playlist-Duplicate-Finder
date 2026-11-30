@@ -195,8 +195,13 @@ export function saveCachedScan(scan: CachedScan): boolean {
   try {
     if (!isCachedScan(scan)) { discardCached(store); return false; }
     if (writeCachedScan(store, JSON.stringify(scan))) return true;
-    if (scan.groups.some(group => group.libraryIds !== undefined)) {
-      const groups = scan.groups.map(({ libraryIds, ...group }) => group);
+    let groups = scan.groups;
+    if (groups.some(group => group.albumName !== undefined || group.durationMs !== undefined || group.artworkColor !== undefined)) {
+      groups = groups.map(({ albumName, durationMs, artworkColor, ...group }) => group);
+      if (writeCachedScan(store, JSON.stringify({ ...scan, groups }))) return true;
+    }
+    if (groups.some(group => group.libraryIds !== undefined)) {
+      groups = groups.map(({ libraryIds, ...group }) => group);
       if (writeCachedScan(store, JSON.stringify({ ...scan, groups }))) return true;
     }
   } catch { /* ignore */ }
