@@ -119,6 +119,20 @@ test('catalog relationship, typed catalog resource and library fallback identiti
   ]);
   assert.equal(result.tracks[0]?.name, 'Unknown song');
 });
+test('track metadata prefers catalog detail but falls back field by field to library attributes', async () => {
+  setup(() => ({ data: [{ type: 'library-songs', id: 'i.same', attributes: {
+    name: 'Numb', artistName: 'Linkin Park', albumName: 'Library album', durationInMillis: 187000,
+    artwork: { bgColor: 'b48a33' }, playParams: { catalogId: '123' },
+  }, relationships: { catalog: { data: [{ type: 'songs', id: '123', attributes: {
+    albumName: 'Meteora', artwork: { bgColor: '#314f7c' },
+  } }] } } }] }));
+  const result = await page();
+  assert.deepEqual(result.tracks[0], {
+    position: 1, name: 'Numb', artist: 'Linkin Park', catalogId: '123', libraryId: 'i.same',
+    albumName: 'Meteora', durationMs: 187000, artworkColor: '#314f7c',
+  });
+});
+
 test('conflicting catalog identities are excluded rather than guessed', async () => {
   setup(() => ({ data: [song({ relationships: { catalog: { data: [{ type: 'songs', id: '456' }] } } })] }));
   assert.deepEqual((await page()).tracks.map(t => [t.catalogId, t.libraryId]), [[null, null]]);

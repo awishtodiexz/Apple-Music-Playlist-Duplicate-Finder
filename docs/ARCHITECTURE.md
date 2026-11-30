@@ -19,7 +19,7 @@ Two entries are the same song only if they share a reliable ID:
 1. The catalog song ID, from `playParams.catalogId` or a typed `songs` resource.
 2. Otherwise, a library song ID (`i.…`), when it maps cleanly to a single catalog song.
 
-Titles are never used, and entries without a usable ID are left out and counted separately. Matching is a single linear pass after all pages are read, so the library-to-catalog mapping sees the whole playlist. Results keep the order in which songs first appear and render 50 at a time.
+Titles are never used, and entries without a usable ID are left out and counted separately. Matching is a single linear pass after all pages are read, so the library-to-catalog mapping sees the whole playlist. Results keep the order in which songs first appear and render 50 at a time. The reader may also return optional album, duration and artwork-background-color fields; they are validated, cached only in bounded form and used for display evidence, never for identity matching.
 
 ## Storage
 
@@ -50,4 +50,4 @@ Rescan comparisons use exact duplicate identities from the previous completed sc
 | [`storage.ts`](../src/storage.ts) | Cached last scan and theme preference |
 | [`theme.ts`](../src/theme.ts), [`errors.ts`](../src/errors.ts), [`types.ts`](../src/types.ts) | Shared helpers and types |
 
-The popup has one read-only results view. It never suggests which copy to keep or remove. A rescan adds a passive comparison note above the same list. Song details, result tools, scan details, and settings use native disclosures. Identification and freshness warnings remain visible outside collapsed song details.
+The popup has one read-only results view. Exact identity determines grouping; optional metadata only explains the evidence. The first occurrence is labeled the reference copy because exact copies are identical, but the extension never deletes, reorders or selects anything in Apple Music. Review-list selection is local to the popup. A rescan adds a passive comparison note above the same list. Song details, result tools, scan details, and settings use native disclosures. Identification and freshness warnings remain visible outside collapsed song details.

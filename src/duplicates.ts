@@ -37,10 +37,16 @@ export function findDuplicates(tracks: readonly Track[]): DuplicateResult {
       else group.positions = [group.positions, track.position];
       group.copies++;
       group.extraCopies++;
+      if (group.albumName == null && track.albumName != null) group.albumName = track.albumName;
+      if (group.durationMs == null && track.durationMs != null) group.durationMs = track.durationMs;
+      if (group.artworkColor == null && track.artworkColor != null) group.artworkColor = track.artworkColor;
     } else {
       byIdentity.set(identity, {
         identity, name: track.name, artist: track.artist,
         positions: track.position, copies: 1, extraCopies: 0,
+        ...(track.albumName != null ? { albumName: track.albumName } : {}),
+        ...(track.durationMs != null ? { durationMs: track.durationMs } : {}),
+        ...(track.artworkColor != null ? { artworkColor: track.artworkColor } : {}),
       });
     }
   }

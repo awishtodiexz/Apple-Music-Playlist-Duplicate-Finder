@@ -23,8 +23,10 @@ Find the songs that show up more than once in your Apple Music playlists.
 ## Features
 
 - **Exact matches.** Songs are matched by their Apple Music ID, not by title, so different versions of a song stay separate.
-- **Positions.** See every spot in the playlist where a song appears.
-- **Search, sort and export.** Filter the list, copy it, or save it as CSV.
+- **Positions and evidence.** See every spot in the playlist where a song appears, plus album, duration and Apple Music ID evidence when Apple Music provides it.
+- **Possible versions.** Songs with the same title and artist but different Apple Music IDs stay separate and are marked as possible versions.
+- **Review list.** Select exact-match groups for a read-only manual review plan, then copy it or save it as CSV.
+- **Search, sort and export.** Filter by copy count or match type, sort the list, copy it, or save it as CSV.
 - **Read-only.** It only shows you what repeats. It never edits, reorders or deletes anything; any removing is up to you in Apple Music.
 - **Remembers your last scan** and tells you when the playlist has changed since then.
 - **Rescan comparison.** Scan again and a short note shows what changed since your last scan.
@@ -50,9 +52,9 @@ To update, extract the new ZIP over the same folder and click **Reload** on the 
 2. Click the extension icon and press **Scan for duplicates**.
 3. The scan starts in a separate window, so you can click back into Apple Music while it runs. Keep that window open until it finishes; its title shows the scan's progress and result, so you can see it finish from the taskbar. To scan in the toolbar popup instead, open **Settings** and turn off **Scan in a separate window**.
 
-The headline shows how many songs repeat. Each song row shows how many copies it has; expand it to see every playlist position where it appears. Search stays visible, while **Filter, sort & export** contains the minimum-copy filter, sort order, Copy, and CSV controls. Press `/` or Ctrl+F (Cmd+F on a Mac) to jump to search.
+The headline shows how many songs repeat. Each song row shows its copy count and whether it is an exact Apple Music ID match or a possible version. Expand a row for the measured playlist-position ruler, album, duration, Apple Music ID and position evidence. Search stays visible, while **Filter, sort & export** contains the minimum-copy and match-type filters, sort order, Copy, and CSV controls. Press `/` or Ctrl+F (Cmd+F on a Mac) to jump to search.
 
-The extension only shows results. If you want to remove copies, do it yourself in Apple Music, then press **Scan again**. A **Since your last scan** note above the list says how the extra-copy count changed and which songs no longer repeat. If either scan contains songs without usable IDs, the note says changes cannot be confirmed.
+Use **Select visible** or a row's **Add to review list** button to build a local read-only review list. **Copy plan** creates a manual review plan and **CSV** exports the selected rows. The extension only shows results. If you want to remove copies, do it yourself in Apple Music, then press **Scan again**. A **Since your last scan** note above the list says how the extra-copy count changed and which songs no longer repeat. If either scan contains songs without usable IDs, the note says changes cannot be confirmed.
 
 Scans stop after a ten-minute limit or 50,000 songs, and a failed scan never shows partial results.
 

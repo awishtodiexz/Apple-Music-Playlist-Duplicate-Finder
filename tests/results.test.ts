@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { findDuplicates } from '../src/duplicates';
-import { appleMusicId, compareScans, comparisonText, csvFilename, exportLabels, formatGroupText, formatResultsText, lookalikeIdentities, outcomeTitle, positionParts, scanOutcome, splitPositions, summarize, summaryLine, toCsv, visibleGroups } from '../src/results';
+import { appleMusicId, compareScans, comparisonText, csvFilename, exportLabels, formatDuration, formatGroupText, formatResultsText, formatReviewPlan, lookalikeIdentities, outcomeTitle, positionParts, scanOutcome, splitPositions, summarize, summaryLine, toCsv, visibleGroups } from '../src/results';
 import type { DuplicateGroup } from '../src/types';
 
 const group = (name: string, artist: string, positions: number[]): DuplicateGroup => ({
@@ -238,6 +238,18 @@ test('a scan with repeats reports the title and plural counts', () => {
   assert.equal(summaryLine(summary), '245 songs checked · 3 repeated songs · 4 extra copies');
   assert.equal(summaryLine(summarize(1000, [group('One', 'A', [1, 2])], 0)),
     '1,000 songs checked · 1 repeated song · 1 extra copy');
+});
+
+
+test('durations and read-only review plans describe reference and later positions', () => {
+  assert.equal(formatDuration(187000), '3:07');
+  assert.equal(formatDuration(59000), '0:59');
+  const planned = [{ ...group('Alpha', 'Artist C', [2, 3, 4]), albumName: 'Album', durationMs: 187000 }];
+  const plan = formatReviewPlan('My playlist', planned);
+  assert.match(plan, /Manual review plan — My playlist/);
+  assert.match(plan, /read-only/);
+  assert.match(plan, /Reference: #2/);
+  assert.match(plan, /Later copies to review: #3 #4/);
 });
 
 test('copy text includes all positions and scan notes', () => {

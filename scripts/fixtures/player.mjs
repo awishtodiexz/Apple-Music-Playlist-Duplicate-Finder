@@ -16,9 +16,9 @@ window.MusicKit = { getInstance() {
       // Echo the requested playlist id so a second fixture playlist behaves like a real one.
       const playlistId = (new URL(path, location.origin).pathname.split('/playlists/')[1] || 'p.fixture').split('/')[0];
       const catalog = playlistId.startsWith('pl.');
-      const length = scenario === 'empty' ? 0 : scenario === 'huge' ? 50001 : scenario === 'many' ? 2400 : scenario === 'oneGroup' ? 6000 : scenario === 'fiftyOne' ? 102 : 245;
+      const length = scenario === 'visual' && Array.isArray(window.visualTracks) ? window.visualTracks.length : scenario === 'empty' ? 0 : scenario === 'huge' ? 50001 : scenario === 'many' ? 2400 : scenario === 'oneGroup' ? 6000 : scenario === 'fiftyOne' ? 102 : 245;
       if (!path.includes('/tracks?')) return { data: [{ id: playlistId, type: catalog ? 'playlists' : 'library-playlists',
-        attributes: { name: scenario === 'coverage' ? 'Very long playlist name '.repeat(40) : '<img src=x onerror=alert(1)> My playlist', trackCount: scenario === 'coverage' || scenario === 'truncated' ? undefined : scenario === 'incomplete' ? 250 : length,
+        attributes: { name: window.visualPlaylistName || (scenario === 'visual' ? 'Late Night Drives' : scenario === 'coverage' ? 'Very long playlist name '.repeat(40) : '<img src=x onerror=alert(1)> My playlist'), trackCount: scenario === 'coverage' || scenario === 'truncated' ? undefined : scenario === 'incomplete' ? 250 : length,
           lastModifiedDate: scenario === 'noMarker' ? undefined : scenario === 'edited' ? '2026-10-24T00:00:00Z' : '2026-10-23T00:00:00Z',
           playParams: scenario === 'revision' ? { versionHash: window.revision } : undefined } }] };
       if (scenarioAtStart === 'lateFailure') { window.lateFailures = (window.lateFailures || 0) + 1; throw new TypeError('Late request failed'); }
@@ -37,6 +37,16 @@ window.MusicKit = { getInstance() {
       // The first page's continuation promises more entries; the next request
       // comes back empty, as a playlist shrunken or truncated mid-scan would.
       if (scenario === 'truncated' && offset > 0) return { json: { data: [], meta: {} } };
+      if (scenario === 'visual' && Array.isArray(window.visualTracks)) return { json: { data: window.visualTracks.slice(offset, offset + 100).map(track => ({
+        id: track.libraryId || track.catalogId, type: catalog ? 'songs' : 'library-songs', attributes: {
+          name: track.name, artistName: track.artist, albumName: track.albumName, durationInMillis: track.durationMs,
+          artwork: track.artworkColor ? { bgColor: track.artworkColor } : undefined,
+          playParams: track.catalogId ? { catalogId: track.catalogId } : {}
+        }, ...(track.catalogId ? { relationships: { catalog: { data: [{ id: track.catalogId, type: 'songs', attributes: {
+          name: track.name, artistName: track.artist, albumName: track.albumName, durationInMillis: track.durationMs,
+          artwork: track.artworkColor ? { bgColor: track.artworkColor } : undefined
+        } }] } } } : {})
+      })), meta: { total: window.visualTracks.length } } };
       return { json: { data: Array.from({ length: Math.max(0, Math.min(100, length - offset)) }, (_, i) => {
         const index = offset + i;
         const allSame = scenario === 'oneGroup';

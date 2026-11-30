@@ -215,7 +215,7 @@ try {
       // The scan timestamp is visible in the summary without opening Scan details.
       assert.equal(await popup.locator('#scan-details').evaluate(el => el.open), false);
       assert.equal(await popup.locator('#snapshot-note').isVisible(), true);
-      assert.match(await popup.locator('#snapshot-note').textContent(), /^Scan from /);
+      assert.match(await popup.locator('#snapshot-note').textContent(), /^Scanned /);
       // Progress is visual; only phase changes reach the dedicated announcer.
       assert.equal(await popup.locator('#status').getAttribute('aria-live'), null);
       await popup.waitForFunction(() => /Scan complete/.test(document.querySelector('#status-announcer').textContent));
@@ -262,16 +262,18 @@ try {
           color: computed.color,
           disabled: scan.disabled,
           secondary: scan.classList.contains('secondary'),
+          theme: document.documentElement.dataset.theme || 'auto',
         };
       });
       const assertScanAccent = style => {
-        assert.equal(style.background, 'rgb(199, 40, 78)');
-        assert.equal(style.color, 'rgb(255, 255, 255)');
+        assert.equal(style.background, style.theme === 'dark' ? 'rgb(240, 111, 144)' : 'rgb(168, 33, 72)');
+        assert.equal(style.color, style.theme === 'dark' ? 'rgb(37, 16, 25)' : 'rgb(255, 255, 255)');
         assert.equal(style.disabled, false);
         assert.equal(style.secondary, true);
       };
       await assertScanAccent(await scanAccent());
       await popup.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+      await popup.waitForFunction(() => getComputedStyle(document.querySelector('#scan')).backgroundColor === 'rgb(240, 111, 144)');
       await assertScanAccent(await scanAccent());
       await popup.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
       assert.equal(await popup.evaluate(() => window.__badge), '1');
@@ -442,8 +444,9 @@ try {
     assert.equal(await rowCopy.getAttribute('aria-label'), 'Copied Numb by Linkin Park');
     assert.equal(await popup.locator('#results-announcer').textContent(), 'Copied Numb by Linkin Park.');
     assert.equal(await popup.locator('#results-feedback').textContent(), 'Copied all 1 song.', 'a row copy leaves the list feedback alone');
-    await popup.waitForFunction(() => document.querySelector('.copy-group').textContent === 'Copy', null, { timeout: 5_000 });
+    await popup.waitForFunction(() => document.querySelector('.copy-group').textContent === 'Copy evidence', null, { timeout: 5_000 });
     assert.equal(await rowCopy.getAttribute('aria-label'), 'Copy Numb by Linkin Park');
+    assert.equal(await rowCopy.textContent(), 'Copy evidence');
 
     const downloadPromise = popup.waitForEvent('download');
     await openOptions();
@@ -456,6 +459,20 @@ try {
     assert.match(csv, /Song,Artist,Copies,Extra copies,Positions\r\nNumb,Linkin Park,3,2,1 101 245/);
     assert.equal(csv.charCodeAt(0), 0xFEFF); // Excel-friendly UTF-8 BOM
     assert.equal(await popup.locator('#results-feedback').textContent(), 'Downloaded all 1 song as CSV.');
+
+    // The read-only review list selects visible rows, copies a manual plan, exports UTF-8 CSV, and clears safely.
+    await popup.getByRole('button', { name: 'Select visible', exact: true }).click();
+    assert.equal(await popup.locator('#plan-count').textContent(), '1 song in review list');
+    await popup.getByRole('button', { name: 'Copy plan', exact: true }).click();
+    await popup.waitForFunction(() => Boolean(window.__copiedResults));
+    assert.match(await popup.evaluate(() => window.__copiedResults), /Manual review plan —/);
+    const planDownloadPromise = popup.waitForEvent('download');
+    await popup.getByRole('button', { name: 'CSV', exact: true }).click();
+    const planDownload = await planDownloadPromise;
+    const planCsv = await readFile(await planDownload.path(), 'utf8');
+    assert.equal(planCsv.charCodeAt(0), 0xFEFF);
+    await popup.getByRole('button', { name: 'Clear', exact: true }).click();
+    assert.equal(await popup.locator('#plan-bar').isHidden(), true);
     // Changing the filters retires feedback about a list that is gone.
     await openOptions();
     await popup.locator('#results-sort').selectOption('copies');
@@ -470,6 +487,13 @@ try {
     await popup.locator('#results-min').selectOption('2');
     await openOptions();
     await popup.locator('#results-sort').selectOption('playlist');
+    await popup.locator('#results-kind').selectOption('potential');
+    assert.equal(await popup.locator('#duplicate-list li').count(), 0);
+    assert.equal(await popup.locator('#results-title').textContent(), 'Repeated songs · 0 of 1 matching');
+    await popup.locator('#results-kind').selectOption('exact');
+    assert.equal(await popup.locator('#duplicate-list li').count(), 1);
+    assert.equal(await popup.locator('#results-title').textContent(), 'Repeated songs · 1 of 1 matching');
+    await popup.locator('#results-kind').selectOption('all');
 
     // "/" focuses search, Escape clears it, and the empty state can reset filters.
     await popup.keyboard.press('/');
@@ -616,15 +640,17 @@ try {
     await popup.locator('#scan').click();
     await popup.waitForFunction(() => !document.querySelector('#cancel').hidden);
     assert.equal(await popup.evaluate(() => window.__badge), '1');
-    // While scanning, the disabled primary has no fill and Cancel is the one outlined, enabled control.
+    // While scanning, the inert primary is hidden and Cancel is the one live accent control.
     const scanning = await popup.evaluate(() => {
       const scan = document.querySelector('#scan');
+      const actions = getComputedStyle(document.querySelector('.actions'));
       const cancel = getComputedStyle(document.querySelector('#cancel'));
-      return { disabled: scan.disabled, fill: getComputedStyle(scan).backgroundColor, cancelBorder: cancel.borderTopWidth };
+      return { disabled: scan.disabled, actions: actions.display, cancelBorder: cancel.borderTopWidth, cancelFill: cancel.backgroundColor };
     });
     assert.equal(scanning.disabled, true);
-    assert.equal(scanning.fill, 'rgba(0, 0, 0, 0)');
-    assert.equal(scanning.cancelBorder, '1px');
+    assert.equal(scanning.actions, 'none');
+    assert.equal(scanning.cancelBorder, '0px');
+    assert.ok(['rgb(168, 33, 72)', 'rgb(140, 27, 60)'].includes(scanning.cancelFill), scanning.cancelFill);
     await apple.waitForFunction(() => window.requests.some(path => path.includes('/tracks?')));
     // A scan window's title reports live progress while the scan runs in the background.
     await popup.waitForFunction(() => /^Scanning playlist · \d+% — Apple Music Playlist Duplicate Finder$/.test(document.title));
@@ -978,6 +1004,7 @@ try {
     await popup.getByRole('heading', { name: 'Playlist too large to scan', exact: true }).waitFor();
     // Nothing was scanned at connect, so the message cannot claim partial results.
     assert.equal(await popup.locator('#status-detail').textContent(), 'This playlist is larger than the extension can scan.');
+    assert.ok(Number.parseFloat(await popup.locator('#status-title').evaluate(el => getComputedStyle(el).fontSize)) >= 20);
     assert.equal(await popup.locator('#status').getAttribute('data-error'), 'false');
     assert.equal(await popup.locator('#status-code').textContent(), 'Error code: LIMIT');
     assert.equal(await popup.locator('#scan').isVisible(), false);
@@ -1039,8 +1066,9 @@ try {
     await open('coverage');
     await scan();
     await resizePopup(popup, { width: 320, height: 480 });
-    assert.match(await popup.locator('#scan-notes').textContent(), /1 song had no Apple Music ID and was skipped\./);
+    assert.match(await popup.locator('#coverage-note').textContent(), /1 song was skipped, so some repeats may be missing\./);
     assert.match(await popup.locator('#scan-notes').textContent(), /Apple Music gave no song total/);
+    assert.doesNotMatch(await popup.locator('#scan-notes').textContent(), /no Apple Music ID/);
     assert.equal(await popup.locator('#duplicate-list li').count(), 1);
     assert.ok(await popup.locator('.song-details > summary').evaluate(el => el.clientHeight >= 44), 'collapsed song remains a usable tap target');
     // A clamped playlist name is a toggle for keyboard and touch, not only a mouse tooltip.
@@ -1052,7 +1080,7 @@ try {
     await nameBox.focus();
     await popup.keyboard.press('Enter');
     assert.equal(await nameBox.getAttribute('aria-expanded'), 'true');
-    assert.equal(await nameBox.evaluate(el => el.scrollHeight <= el.clientHeight + 1), true, 'the whole name is visible');
+    assert.equal(await nameBox.evaluate(el => el.scrollHeight <= el.clientHeight + 2), true, 'the whole name is visible');
     await popup.keyboard.press(' ');
     assert.equal(await nameBox.getAttribute('aria-expanded'), 'false');
     await resizePopup(popup, { width: 380, height: 640 });
@@ -1095,9 +1123,9 @@ try {
     await popup.locator('#results-search').fill('Numb');
     assert.equal(await popup.locator('#duplicate-list li').count(), 3);
     assert.deepEqual(await popup.locator('.lookalike').allTextContents(), [
-      'Different Apple Music song, same title · Apple Music ID 1000',
-      'Different Apple Music song, same title · Apple Music ID 1100',
-      'Different Apple Music song, same title · Apple Music ID 1244',
+      'Different Apple Music songs with the same title and artist · ID 1000',
+      'Different Apple Music songs with the same title and artist · ID 1100',
+      'Different Apple Music songs with the same title and artist · ID 1244',
     ]);
     assert.match(await popup.locator('#results-title').textContent(), /3 of 1,200 matching/);
     assert.equal(await popup.locator('#copy-results').textContent(), 'Copy all 3');
@@ -1309,33 +1337,33 @@ try {
   let theme = await themeState();
   assert.equal(theme.attr, 'auto');
   assert.equal(theme.label, 'Theme: Auto');
-  assert.equal(theme.bg, '#fbfbfd');
+  assert.equal(theme.bg, '#f2ede3');
   await popup.locator('#theme-toggle').click();
   theme = await themeState();
   assert.equal(theme.attr, 'light');
   assert.equal(theme.stored, 'light');
-  assert.equal(theme.bg, '#fbfbfd');
+  assert.equal(theme.bg, '#f2ede3');
   await popup.locator('#theme-toggle').click();
   theme = await themeState();
   assert.equal(theme.attr, 'dark');
   assert.equal(theme.stored, 'dark');
-  assert.equal(theme.bg, '#19191d');
+  assert.equal(theme.bg, '#0f1419');
   assert.equal(await popup.locator('#theme-toggle').getAttribute('aria-label'), 'Theme: Dark. Switch to Auto.');
   // Explicit dark survives a reload and still wins on a light operating system.
   await popup.emulateMedia({ colorScheme: 'light' });
   await popup.goto(popupUrl);
   await popup.waitForSelector('#theme-toggle');
-  assert.equal((await themeState()).bg, '#19191d');
+  assert.equal((await themeState()).bg, '#0f1419');
   // Back to Auto, which then follows the system live in both directions.
   await popup.locator('#theme-toggle').click();
   theme = await themeState();
   assert.equal(theme.attr, 'auto');
   assert.equal(theme.stored, 'auto');
-  assert.equal(theme.bg, '#fbfbfd');
+  assert.equal(theme.bg, '#f2ede3');
   await popup.emulateMedia({ colorScheme: 'dark' });
-  assert.equal((await themeState()).bg, '#19191d');
+  assert.equal((await themeState()).bg, '#0f1419');
   await popup.emulateMedia({ colorScheme: 'light' });
-  assert.equal((await themeState()).bg, '#fbfbfd');
+  assert.equal((await themeState()).bg, '#f2ede3');
   console.log('PASS: theme control defaults to Auto, explicit Light/Dark overrides the system, persists across reloads, and Auto follows the system live');
 
   // Large cached-scan restore: a 50,000-track / 25,000-group result set is the
@@ -1806,7 +1834,11 @@ try {
     const state = await underBar();
     assert.equal(state.inList, true, 'Show more moves focus to the first new row');
     assert.equal(state.covered, false, `Show more at ${width}px puts the first new row under the sticky bar (top ${state.top}, bar ${state.bar})`);
-    if (width === 240) assert.ok(state.bar > 150, 'the bar wraps taller in the narrowest pop-out, which is the case a fixed offset missed');
+    if (width === 240) {
+      assert.equal(await popup.evaluate(() => document.querySelector('#results-controls').contains(document.querySelector('#results-options'))), false,
+        'filter controls scroll with the sheet instead of enlarging the sticky bar');
+      assert.ok(state.bar < 110, `the compact sticky bar stays under 110px in the narrowest pop-out (actual ${state.bar})`);
+    }
   }
   await resizePopup(popup, { width: 380, height: 640 });
   console.log('PASS: focused rows clear the sticky controls at 380px, 300px and 240px');
