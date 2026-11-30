@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { findDuplicates } from '../src/duplicates';
-import { appleMusicId, compareScans, comparisonText, csvFilename, exportLabels, formatGroupText, formatResultsText, lookalikeIdentities, outcomeTitle, positionParts, scanOutcome, splitPositions, summarize, summaryLine, toCsv, visibleGroups } from '../src/results';
+import { appleMusicId, compareScans, comparisonText, csvFilename, exportLabels, formatDuration, formatGroupText, formatResultsText, formatReviewPlan, lookalikeIdentities, outcomeTitle, positionParts, scanOutcome, splitPositions, summarize, summaryLine, toCsv, visibleGroups } from '../src/results';
 import type { DuplicateGroup } from '../src/types';
 
 const group = (name: string, artist: string, positions: number[]): DuplicateGroup => ({
@@ -190,8 +190,10 @@ test('export labels name the filtered count and what they export', () => {
   }
 });
 
-test('single-group copy text carries the song, copy count and positions', () => {
-  assert.equal(formatGroupText(groups[1]!), 'Alpha — Artist C\n3 copies · positions 2, 3, 4');
+test('single-group copy text carries the song, positions and displayed evidence', () => {
+  const detailed = { ...groups[1]!, albumName: 'Album C', durationMs: 187000 };
+  assert.equal(formatGroupText(detailed), 'Alpha — Artist C\n3 copies · positions 2, 3, 4\nApple Music ID: Alpha\nAlbum: Album C\nDuration: 3:07');
+  assert.equal(formatGroupText(groups[1]!), 'Alpha — Artist C\n3 copies · positions 2, 3, 4\nApple Music ID: Alpha');
 });
 
 test('summary counts groups, extra copies, and unidentified songs', () => {
@@ -240,18 +242,37 @@ test('a scan with repeats reports the title and plural counts', () => {
     '1,000 songs checked · 1 repeated song · 1 extra copy');
 });
 
+
+test('durations and read-only review plans describe reference and later positions', () => {
+  assert.equal(formatDuration(187000), '3:07');
+  assert.equal(formatDuration(59000), '0:59');
+  const planned = [{ ...group('Alpha', 'Artist C', [2, 3, 4]), albumName: 'Album', durationMs: 187000 }];
+  const plan = formatReviewPlan('My playlist', planned);
+  assert.match(plan, /Manual review plan — My playlist/);
+  assert.match(plan, /read-only/);
+  assert.match(plan, /Reference: #2/);
+  assert.match(plan, /Later copies to review: #3 #4/);
+  assert.match(plan, /Apple Music ID: Alpha/);
+  assert.match(plan, /Album: Album/);
+  assert.match(plan, /Duration: 3:07/);
+});
+
 test('copy text includes all positions and scan notes', () => {
   const text = formatResultsText('My playlist', groups, summarize(10, groups, 0), 'No modification marker.');
   assert.match(text, /Apple Music Playlist Duplicate Finder — My playlist/);
-  assert.match(text, /Zebra — Artist B — 2 copies — positions 1, 9/);
+  assert.match(text, /Zebra — Artist B — 2 copies — positions 1, 9 — Apple Music ID Zebra/);
   assert.match(text, /No modification marker\./);
 });
 
 test('CSV escapes commas, quotes, newlines, and formula triggers', () => {
-  const csv = toCsv([group('A, "B"', 'Line\nBreak', [1, 2]), group('=HYPERLINK("x")', '@artist', [3, 4])]);
-  assert.equal(csv, 'Song,Artist,Copies,Extra copies,Positions\r\n' +
-    '"A, ""B""","Line\nBreak",2,1,1 2\r\n' +
-    '"\'=HYPERLINK(""x"")",\'@artist,2,1,3 4\r\n');
+  const rows = [
+    { ...group('A, "B"', 'Line\nBreak', [1, 2]), identity: 'catalog:100', albumName: 'Album, One', durationMs: 187000 },
+    { ...group('=HYPERLINK("x")', '@artist', [3, 4]), identity: 'catalog:101' },
+  ];
+  const csv = toCsv(rows);
+  assert.equal(csv, 'Song,Artist,Copies,Extra copies,Positions,Apple Music ID,Album,Duration\r\n' +
+    '"A, ""B""","Line\nBreak",2,1,1 2,100,"Album, One",3:07\r\n' +
+    '"\'=HYPERLINK(""x"")",\'@artist,2,1,3 4,101,,\r\n');
 });
 
 test('CSV filenames are stable and filesystem-safe', () => {

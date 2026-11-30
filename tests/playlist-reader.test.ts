@@ -579,3 +579,25 @@ test('cancellation during final metadata validation is immediate', async () => {
   await assert.rejects(pending, { code: 'CANCELLED' });
   assert.ok(Date.now() - started < 5_000, 'cancellation should not wait for the validation request');
 });
+
+test('optional track metadata counts toward the metadata budget and final total is validated', async () => {
+  const source: PlaylistSource = {
+    metadata: async () => ({ ...info, total: 1 }),
+    page: async () => ({
+      tracks: [{
+        position: 1, name: 'A', artist: 'B', catalogId: '1', libraryId: null,
+        albumName: 'x'.repeat(200), artworkColor: '#123456',
+      }],
+      total: 1,
+      nextOffset: null,
+    }),
+  };
+  await assert.rejects(readPlaylist(source, undefined, { maxMetadataChars: 100 }), { code: 'LIMIT' });
+
+  let calls = 0;
+  const badAfter: PlaylistSource = {
+    metadata: async () => ({ ...info, total: ++calls === 1 ? 1 : -1 }),
+    page: async () => ({ tracks: entries(1), total: 1, nextOffset: null }),
+  };
+  await assert.rejects(readPlaylist(badAfter), { code: 'FORMAT' });
+});

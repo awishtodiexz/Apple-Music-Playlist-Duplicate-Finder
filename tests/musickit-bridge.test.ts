@@ -119,6 +119,20 @@ test('catalog relationship, typed catalog resource and library fallback identiti
   ]);
   assert.equal(result.tracks[0]?.name, 'Unknown song');
 });
+test('track metadata prefers catalog detail but falls back field by field to library attributes', async () => {
+  setup(() => ({ data: [{ type: 'library-songs', id: 'i.same', attributes: {
+    name: 'Numb', artistName: 'Linkin Park', albumName: 'Library album', durationInMillis: 187000,
+    artwork: { bgColor: 'b48a33' }, playParams: { catalogId: '123' },
+  }, relationships: { catalog: { data: [{ type: 'songs', id: '123', attributes: {
+    albumName: 'Meteora', artwork: { bgColor: '#314f7c' },
+  } }] } } }] }));
+  const result = await page();
+  assert.deepEqual(result.tracks[0], {
+    position: 1, name: 'Numb', artist: 'Linkin Park', catalogId: '123', libraryId: 'i.same',
+    albumName: 'Meteora', durationMs: 187000, artworkColor: '#314f7c',
+  });
+});
+
 test('conflicting catalog identities are excluded rather than guessed', async () => {
   setup(() => ({ data: [song({ relationships: { catalog: { data: [{ type: 'songs', id: '456' }] } } })] }));
   assert.deepEqual((await page()).tracks.map(t => [t.catalogId, t.libraryId]), [[null, null]]);
@@ -685,4 +699,19 @@ test('raw response body consumption rechecks the route before success', async ()
   win.location.pathname = '/us/library/playlist/p.other';
   resolveBody({ data: [song()], meta: { total: 1 } });
   assert.deepEqual(await pending, { ok: false, code: 'PAGE_CHANGED' });
+});
+
+test('whitespace-padded oversized text falls back instead of returning blank spaces', async () => {
+  const padded = ' '.repeat(2005) + 'Real text';
+  setup(() => ({
+    data: [{
+      id: '100', type: 'songs',
+      attributes: { name: padded, artistName: padded, albumName: padded },
+    }],
+    meta: { total: 1 },
+  }));
+  const reply = await page();
+  assert.equal(reply.tracks[0]?.name, 'Unknown song');
+  assert.equal(reply.tracks[0]?.artist, 'Unknown artist');
+  assert.equal(reply.tracks[0]?.albumName, undefined);
 });

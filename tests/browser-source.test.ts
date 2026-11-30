@@ -155,3 +155,28 @@ test('retry-after guidance crosses the transport without exposing provider data'
   await assert.rejects(createBrowserSource(1, playlist).metadata(), (error: unknown) =>
     error instanceof Error && 'retryAfterMs' in error && error.retryAfterMs === 600_000);
 });
+
+test('transport validates optional track display metadata at the page boundary', async () => {
+  const validTrack = {
+    position: 1, name: 'Song', artist: 'Artist', catalogId: '1', libraryId: null,
+    albumName: 'Album', durationMs: 0, artworkColor: '#1a2b3c',
+  };
+  setup(async () => [{ result: { ok: true, data: { tracks: [validTrack], total: 1, nextOffset: null } } }]);
+  const page = await createBrowserSource(1, playlist).page(0);
+  assert.equal(page.tracks[0]?.durationMs, 0);
+  assert.equal(page.tracks[0]?.artworkColor, '#1a2b3c');
+
+  for (const bad of [
+    { albumName: 42 },
+    { albumName: 'a'.repeat(2001) },
+    { durationMs: -1 },
+    { durationMs: 86_400_001 },
+    { durationMs: '180000' },
+    { artworkColor: '#AABBCC' },
+    { artworkColor: 'red' },
+    { artworkColor: 123 },
+  ]) {
+    setup(async () => [{ result: { ok: true, data: { tracks: [{ ...validTrack, ...bad }], total: 1, nextOffset: null } } }]);
+    await assert.rejects(createBrowserSource(1, playlist).page(0), { code: 'FORMAT' });
+  }
+});

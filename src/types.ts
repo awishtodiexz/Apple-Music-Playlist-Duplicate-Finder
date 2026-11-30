@@ -25,6 +25,9 @@ export interface Track {
   artist: string;
   catalogId: string | null;
   libraryId: string | null;
+  albumName?: string | null;
+  durationMs?: number | null;
+  artworkColor?: string | null;
 }
 
 export interface PlaylistInfo {
@@ -55,4 +58,7 @@ export interface DuplicateGroup {
   positions: number[];
   copies: number;
   extraCopies: number;
+  albumName?: string | null;
+  durationMs?: number | null;
+  artworkColor?: string | null;
 }

@@ -91,6 +91,12 @@ function isGroup(value: unknown): value is DuplicateGroup {
     group.identity.length > maxIdentity) return false;
   if (typeof group.name !== 'string' || group.name.length > maxText ||
     typeof group.artist !== 'string' || group.artist.length > maxText) return false;
+  if (!(group.albumName === undefined || group.albumName === null ||
+    typeof group.albumName === 'string' && group.albumName.length <= maxText)) return false;
+  if (!(group.durationMs === undefined || group.durationMs === null ||
+    isCount(group.durationMs) && group.durationMs <= 86_400_000)) return false;
+  if (!(group.artworkColor === undefined || group.artworkColor === null ||
+    typeof group.artworkColor === 'string' && /^#[0-9a-f]{6}$/.test(group.artworkColor))) return false;
   if (!isCount(group.copies) || group.copies <= 1 || !isCount(group.extraCopies) ||
     group.extraCopies !== group.copies - 1) return false;
   if (!Array.isArray(group.positions) || group.positions.length !== group.copies ||
@@ -189,8 +195,13 @@ export function saveCachedScan(scan: CachedScan): boolean {
   try {
     if (!isCachedScan(scan)) { discardCached(store); return false; }
     if (writeCachedScan(store, JSON.stringify(scan))) return true;
-    if (scan.groups.some(group => group.libraryIds !== undefined)) {
-      const groups = scan.groups.map(({ libraryIds, ...group }) => group);
+    let groups = scan.groups;
+    if (groups.some(group => group.albumName !== undefined || group.durationMs !== undefined || group.artworkColor !== undefined)) {
+      groups = groups.map(({ albumName, durationMs, artworkColor, ...group }) => group);
+      if (writeCachedScan(store, JSON.stringify({ ...scan, groups }))) return true;
+    }
+    if (groups.some(group => group.libraryIds !== undefined)) {
+      groups = groups.map(({ libraryIds, ...group }) => group);
       if (writeCachedScan(store, JSON.stringify({ ...scan, groups }))) return true;
     }
   } catch { /* ignore */ }

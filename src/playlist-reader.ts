@@ -172,7 +172,8 @@ export async function readPlaylist(
         throw new ScanError('INCOMPLETE');
       }
       for (const track of page.tracks) {
-        metadataChars += track.name.length + track.artist.length + (track.catalogId?.length ?? 0) + (track.libraryId?.length ?? 0);
+        metadataChars += track.name.length + track.artist.length + (track.catalogId?.length ?? 0) +
+          (track.libraryId?.length ?? 0) + (track.albumName?.length ?? 0) + (track.artworkColor?.length ?? 0);
       }
       if (metadataChars > maxMetadataChars) throw new ScanError('LIMIT');
       tracks.push(...page.tracks);
@@ -199,13 +200,14 @@ export async function readPlaylist(
     if (!finished) throw new ScanError('LIMIT');
     progress('validating');
     const after = await readWithRetry(() => source.metadata(controller.signal));
-    if ((after.total !== null && after.total !== tracks.length) ||
+    const afterTotal = verifiedTotal(after.total);
+    if ((afterTotal !== null && afterTotal !== tracks.length) ||
       (info.modified ?? null) !== (after.modified ?? null) ||
       (info.revision ?? null) !== (after.revision ?? null) || after.name !== info.name) {
       throw new ScanError('INCOMPLETE');
     }
     return {
-      info: after, tracks, countVerified: total !== null || after.total !== null,
+      info: after, tracks, countVerified: total !== null || afterTotal !== null,
       // Normalize absent values the same way the validation above does, so an
       // omitted marker is reported as unavailable instead of checked.
       modificationChecked: (after.modified ?? null) !== null || (after.revision ?? null) !== null,

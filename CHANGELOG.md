@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## [2.0](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/releases/tag/v2.0) (2026-11-30)
+
+### Added
+
+- The popup is rebuilt as a studio session log: each repeated song shows a playlist-position ruler, an album-color tile and its copy count, with light and dark themes, compact narrow-window layouts and clearer scan states.
+- Expanding a song shows its evidence: album, duration, Apple Music ID and exact playlist positions, with the earliest position marked as the reference copy.
+- Songs that share a title and artist but have different Apple Music IDs are flagged as possible versions and can be compared side by side.
+- A local review list selects songs for export; nothing in the list ever changes Apple Music data.
+- Copy, review-plan and CSV exports carry the evidence: positions, Apple Music ID, album and duration for each song.
+
+### Changed
+
+- Expanded row details are built when a row is opened instead of for every row up front, so large result lists create far fewer elements before anything is expanded.
+- Large scans validate album, duration and artwork metadata at the browser boundary with the same strictness as titles and IDs.
+
+### Fixed
+
+- Cancelling or timing out a scan can no longer surface an unhandled promise rejection in the page.
+- Untrusted page data is truncated before being checked for blank text, and playlist totals are verified after normalization instead of before.
+- A cache that does not fit in storage now drops optional presentation metadata before library IDs, keeping the more useful evidence.
+
+
 ## [1.7.2](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/releases/tag/v1.7.2) (2026-11-29)
 
 ### Changed

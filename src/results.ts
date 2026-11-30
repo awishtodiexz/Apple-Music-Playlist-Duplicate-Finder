@@ -114,10 +114,12 @@ export function positionParts(group: Pick<DuplicateGroup, 'positions'>, limit = 
   return { first: joined[0]!, later: joined.length > 1 ? ` ${joined.slice(1).join(' ')}` : '' };
 }
 
-const groupKey = (group: DuplicateGroup): string => {
+export const lookalikeKey = (group: Pick<DuplicateGroup, 'name' | 'artist'>): string => {
   const name = group.name.trim().toLowerCase();
   return `${name.length}:${name}:${group.artist.trim().toLowerCase()}`;
 };
+
+const groupKey = lookalikeKey;
 
 /**
  * Identities of rows whose name and artist match another row. Groups are keyed by Apple Music
@@ -233,15 +235,49 @@ export function formatResultsText(playlistName: string, groups: readonly Duplica
   lines.push('');
   for (const group of groups) {
     lines.push(`${songLabel(group)} — ${group.copies.toLocaleString()} ${group.copies === 1 ? 'copy' : 'copies'} ` +
-      `— positions ${group.positions.join(', ')}`);
+      `— positions ${group.positions.join(', ')} — Apple Music ID ${appleMusicId(group)}`);
   }
   return lines.join('\n');
+}
+
+function evidenceLines(group: DuplicateGroup): string[] {
+  const lines = [`Apple Music ID: ${appleMusicId(group)}`];
+  if (group.albumName) lines.push(`Album: ${group.albumName}`);
+  if (group.durationMs != null) lines.push(`Duration: ${formatDuration(group.durationMs)}`);
+  return lines;
 }
 
 /** A single group, for the per-song copy button. */
 export function formatGroupText(group: DuplicateGroup): string {
   const copies = `${group.copies.toLocaleString()} ${group.copies === 1 ? 'copy' : 'copies'}`;
-  return `${songLabel(group)}\n${copies} · positions ${group.positions.join(', ')}`;
+  return [
+    songLabel(group),
+    `${copies} · positions ${group.positions.join(', ')}`,
+    ...evidenceLines(group),
+  ].join('\n');
+}
+
+export function formatDuration(durationMs: number): string {
+  const totalSeconds = Math.round(durationMs / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+/** A read-only manual cleanup plan: positions to review in Apple Music, never an action here. */
+export function formatReviewPlan(playlistName: string, groups: readonly DuplicateGroup[]): string {
+  const lines = [
+    `Manual review plan — ${playlistName}`,
+    'Exact duplicate copies are the same Apple Music song. The earliest position is the reference copy; keeping it preserves the original playlist order.',
+    'This extension is read-only. In Apple Music, review and remove only the later positions you choose.',
+    '',
+  ];
+  for (const group of groups) {
+    const { first, later } = splitPositions(group);
+    lines.push(`${songLabel(group)}`, `Reference: #${numberFormat.format(first)}`, `Later copies to review: ${later.map(position => `#${numberFormat.format(position)}`).join(' ')}`,
+      ...evidenceLines(group), '');
+  }
+  return lines.join('\n').trimEnd();
 }
 
 // Spreadsheet programs may trim or ignore leading whitespace, control and format
@@ -257,9 +293,10 @@ function csvField(value: string): string {
 }
 
 export function toCsv(groups: readonly DuplicateGroup[]): string {
-  const rows = ['Song,Artist,Copies,Extra copies,Positions'];
+  const rows = ['Song,Artist,Copies,Extra copies,Positions,Apple Music ID,Album,Duration'];
   for (const group of groups) {
-    rows.push(`${csvField(group.name)},${csvField(group.artist)},${group.copies},${group.extraCopies},${group.positions.join(' ')}`);
+    rows.push(`${csvField(group.name)},${csvField(group.artist)},${group.copies},${group.extraCopies},${group.positions.join(' ')},` +
+      `${csvField(appleMusicId(group))},${csvField(group.albumName ?? '')},${group.durationMs != null ? formatDuration(group.durationMs) : ''}`);
   }
   return rows.join('\r\n') + '\r\n';
 }

@@ -98,7 +98,10 @@ export function createBrowserSource(tabId: number, playlist: PlaylistRef): Playl
           !plainRecord(track) || !Number.isSafeInteger(track.position) || track.position <= 0 ||
           typeof track.name !== 'string' || track.name.length > 2000 || typeof track.artist !== 'string' || track.artist.length > 2000 ||
           !(track.catalogId === null || typeof track.catalogId === 'string' && /^\d{1,128}$/.test(track.catalogId)) ||
-          !(track.libraryId === null || typeof track.libraryId === 'string' && track.libraryId.length <= 128 && /^i\.[A-Za-z0-9-]+$/.test(track.libraryId)))) {
+          !(track.libraryId === null || typeof track.libraryId === 'string' && track.libraryId.length <= 128 && /^i\.[A-Za-z0-9-]+$/.test(track.libraryId)) ||
+          !(track.albumName === undefined || track.albumName === null || typeof track.albumName === 'string' && track.albumName.length <= 2000) ||
+          !(track.durationMs === undefined || track.durationMs === null || Number.isSafeInteger(track.durationMs) && (track.durationMs as number) >= 0 && (track.durationMs as number) <= 86_400_000) ||
+          !(track.artworkColor === undefined || track.artworkColor === null || typeof track.artworkColor === 'string' && /^#[0-9a-f]{6}$/.test(track.artworkColor)))) {
           throw new ScanError('FORMAT');
         }
       }

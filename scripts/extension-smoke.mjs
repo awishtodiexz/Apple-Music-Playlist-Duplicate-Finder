@@ -186,6 +186,7 @@ try {
     await assertPopupWidth(popup, 'after scan');
     assert.equal(await popup.evaluate(() => document.querySelector('#status-title').textContent), 'Scan complete');
     assert.equal(await popup.evaluate(() => document.querySelector('#version').textContent), `v${version}`);
+    await popup.evaluate(() => document.querySelector('.song-details summary').click());
     assert.equal(await popup.evaluate(() => document.querySelector('.positions').textContent.replace(/\u00a0/g, ' ')), 'Playlist positions: #1 first · #101 · #245');
     assert.equal(await popup.evaluate(() => document.querySelector('.counts').textContent), '3 copies · 2 extra');
     // The real toolbar popup shows the first result near the top instead of below the fold.
@@ -244,6 +245,7 @@ try {
   assert.equal(await resilient.evaluate(() => document.querySelector('#status-title').textContent), 'Scan failed');
   assert.match(await resilient.evaluate(() => document.querySelector('#status-detail').textContent), /Showing your last scan from/);
   assert.equal(await resilient.evaluate(() => document.querySelectorAll('#duplicate-list li').length), 1);
+  await resilient.evaluate(() => document.querySelector('.song-details summary').click());
   assert.equal(await resilient.evaluate(() => document.querySelector('.positions').textContent.replace(/\u00a0/g, ' ')), 'Playlist positions: #1 first · #101 · #245');
   await until(() => badgeIs(resilient, '1'), 'badge after failed rescan');
   await apple.evaluate(() => { window.scenario = 'duplicates'; });

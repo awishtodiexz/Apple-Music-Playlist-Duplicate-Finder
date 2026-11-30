@@ -26,8 +26,21 @@ export async function musicKitBridge(request: BridgeRequest): Promise<BridgeRepl
   const fail = (code: BridgeErrorCode, metadata: { retryAfterMs?: number } = {}): never => {
     throw { safeCode: code, ...metadata };
   };
-  const text = (value: unknown, fallback: string): string =>
-    typeof value === 'string' && value.trim() ? value.slice(0, 2000) : fallback;
+  const text = (value: unknown, fallback: string): string => {
+    const sliced = typeof value === 'string' ? value.slice(0, 2000) : '';
+    return sliced.trim() ? sliced : fallback;
+  };
+  const optionalText = (value: unknown): string | null => {
+    const sliced = typeof value === 'string' ? value.slice(0, 2000) : '';
+    return sliced.trim() ? sliced : null;
+  };
+  const durationMs = (value: unknown): number | null =>
+    Number.isSafeInteger(value) && (value as number) >= 0 && (value as number) <= 86_400_000 ? value as number : null;
+  const artworkColor = (value: unknown): string | null => {
+    if (typeof value !== 'string') return null;
+    const match = /^#?([0-9a-fA-F]{6})$/.exec(value.trim());
+    return match ? `#${match[1]!.toLowerCase()}` : null;
+  };
   const numericId = (value: unknown): string | null => {
     if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return String(value);
     return typeof value === 'string' && value.length <= 128 && /^\d+$/.test(value) ? value : null;
@@ -212,6 +225,7 @@ export async function musicKitBridge(request: BridgeRequest): Promise<BridgeRepl
     };
     if (eventName) window.addEventListener(eventName, cancel, { once: true });
   });
+  void cancelled.catch(() => {});
   const disarm = (): void => {
     if (eventName && cancel) {
       window.removeEventListener(eventName, cancel);
@@ -282,6 +296,7 @@ export async function musicKitBridge(request: BridgeRequest): Promise<BridgeRepl
         reject({ safeCode: 'TIMEOUT' });
       }, operationTimeoutMs);
     });
+    void timedOut.catch(() => {});
     const assertActive = (): void => {
       if (guardFailure) fail(guardFailure);
       checkPage(storefront);
@@ -377,6 +392,7 @@ export async function musicKitBridge(request: BridgeRequest): Promise<BridgeRepl
       const ids = new Set<string>();
       // Only song resources participate. A playlist-entry ID or music-video ID is not a song ID.
       const song = item.type === 'songs' || item.type === 'library-songs';
+      let catalogAttrs: Obj | null = null;
       if (song) {
         const playId = numericId(play?.catalogId);
         if (playId) ids.add(playId);
@@ -389,7 +405,10 @@ export async function musicKitBridge(request: BridgeRequest): Promise<BridgeRepl
           for (const candidate of catalog.data) {
             const resource = obj(candidate);
             const id = numericId(resource?.id);
-            if (resource?.type === 'songs' && id) ids.add(id);
+            if (resource?.type === 'songs' && id) {
+              ids.add(id);
+              catalogAttrs ??= obj(resource.attributes);
+            }
           }
         }
       }
@@ -397,11 +416,19 @@ export async function musicKitBridge(request: BridgeRequest): Promise<BridgeRepl
       const catalogId = ids.size === 1 ? [...ids][0]! : null;
       const libraryId = ids.size <= 1 && item.type === 'library-songs' &&
         typeof item.id === 'string' && item.id.length <= 128 && /^i\.[A-Za-z0-9-]+$/.test(item.id) ? item.id : null;
+      const catalogArtwork = obj(catalogAttrs?.artwork);
+      const localArtwork = obj(attrs?.artwork);
+      const albumName = optionalText(catalogAttrs?.albumName) ?? optionalText(attrs?.albumName);
+      const duration = durationMs(catalogAttrs?.durationInMillis) ?? durationMs(attrs?.durationInMillis);
+      const color = artworkColor(catalogArtwork?.bgColor) ?? artworkColor(localArtwork?.bgColor);
       return {
         position: request.offset + index + 1,
         name: text(attrs?.name, 'Unknown song'),
         artist: text(attrs?.artistName, 'Unknown artist'),
         catalogId, libraryId,
+        ...(albumName ? { albumName } : {}),
+        ...(duration !== null ? { durationMs: duration } : {}),
+        ...(color ? { artworkColor: color } : {}),
       };
     });
     // Some wrappers nest only data, leaving meta/next beside it on the envelope.

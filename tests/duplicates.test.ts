@@ -60,6 +60,18 @@ test('thousands of occurrences are preserved', () => {
   assert.equal(result.groups[0]?.positions.at(-1), 10_000);
 });
 
+
+test('the first available album, duration and artwork color enrich the group', () => {
+  const input = tracks(['1', '1', '1']);
+  input[1]!.albumName = 'Meteora';
+  input[1]!.durationMs = 187000;
+  input[2]!.artworkColor = '#b48a33';
+  const result = findDuplicates(input);
+  assert.equal(result.groups[0]?.albumName, 'Meteora');
+  assert.equal(result.groups[0]?.durationMs, 187000);
+  assert.equal(result.groups[0]?.artworkColor, '#b48a33');
+});
+
 test('same library song matches when only one occurrence has a catalog ID', () => {
   for (const ids of [['123', null], [null, '123']]) {
     const input = tracks(ids);

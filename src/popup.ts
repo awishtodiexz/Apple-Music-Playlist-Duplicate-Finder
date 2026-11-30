@@ -3,7 +3,7 @@ import { findDuplicates } from './duplicates';
 import { connectFailure, errorCode, errorMessage, errorRecovery, recoveryLabel, ScanError, type Recovery } from './errors';
 import { readPlaylist, scanLimits, type PlaylistSource, type ScanProgress } from './playlist-reader';
 import { detectPlaylist } from './playlist-url';
-import { appleMusicId, compareScans, comparisonText, csvFilename, exportLabels, formatGroupText, formatResultsText, lookalikeIdentities, outcomeTitle, positionParts, scanOutcome, songLabel, splitPositions, summarize, summaryLine, toCsv, visibleGroups, type ResultSummary, type SortMode } from './results';
+import { appleMusicId, compareScans, comparisonText, csvFilename, exportLabels, formatDuration, formatReviewPlan, formatGroupText, formatResultsText, lookalikeIdentities, lookalikeKey, outcomeTitle, positionParts, scanOutcome, songLabel, splitPositions, summarize, summaryLine, toCsv, visibleGroups, type SortMode } from './results';
 import { cacheFreshness, clearCachedScan, consumeScanRequest, loadCachedScan, loadScanWindowPreference, loadThemePreference, saveCachedScan, saveScanWindowPreference, saveThemePreference, scanRequestKeyForTab, scanWindowKey, storedScanRequest, themeKey, writeScanRequest, type CachedScan, type CacheFreshness, type ScanCacheRef, type ScanRequest } from './storage';
 import { nextTheme, themeLabel, type ThemePreference } from './theme';
 import type { DuplicateGroup, PlaylistInfo, PlaylistRef } from './types';
@@ -14,6 +14,7 @@ function element<T extends HTMLElement>(id: string): T {
   return found as T;
 }
 const scan = element<HTMLButtonElement>('scan');
+const scanActions = document.querySelector<HTMLElement>('.actions');
 const cancel = element<HTMLButtonElement>('cancel');
 const playlistName = element('playlist-name');
 const status = element('status');
@@ -32,8 +33,15 @@ const resultsNote = element('results-note');
 const resultsSearch = element<HTMLInputElement>('results-search');
 const resultsSort = element<HTMLSelectElement>('results-sort');
 const resultsMin = element<HTMLSelectElement>('results-min');
+const resultsKind = element<HTMLSelectElement>('results-kind');
 const copyResults = element<HTMLButtonElement>('copy-results');
 const downloadResults = element<HTMLButtonElement>('download-results');
+const planVisibleButton = element<HTMLButtonElement>('plan-visible');
+const planBar = element('plan-bar');
+const planCount = element('plan-count');
+const copyPlan = element<HTMLButtonElement>('copy-plan');
+const downloadPlan = element<HTMLButtonElement>('download-plan');
+const clearPlan = element<HTMLButtonElement>('clear-plan');
 const clearResults = element<HTMLButtonElement>('clear-results');
 const resetFilters = element<HTMLButtonElement>('reset-filters');
 const popOut = element<HTMLButtonElement>('pop-out');
@@ -103,10 +111,13 @@ let clearCount = 0;
 let failure: Recovery | null = null;
 // The playlist the popup currently describes; a pop-out compares it with its tab when it regains focus.
 let shownPlaylist: PlaylistRef | null = null;
+let tabClosed = false;
 let visible: DuplicateGroup[] = [];
 let displayed = 0;
 // Rows whose name and artist another row shares; computed once per scan, not per render.
 let lookalikes = new Set<string>();
+let lookalikePartners = new Map<string, DuplicateGroup>();
+const plannedIdentities = new Set<string>();
 let scanController: AbortController | null = null;
 // Latest reading progress, for the scan window's title. Cleared with the scan.
 let scanReading: { retrieved: number; total: number | null } | null = null;
@@ -185,13 +196,29 @@ if (pinnedTabId() !== null) document.documentElement.dataset.window = 'pop-out';
 scanWindowOption.hidden = pinnedTabId() !== null;
 updateSettingsVisibility();
 scanWindow.checked = loadScanWindowPreference();
-scanWindow.addEventListener('change', () => saveScanWindowPreference(scanWindow.checked));
+function readyToScanDetail(): string {
+  const base = 'Find songs listed more than once.';
+  if (pinnedTabId() !== null || !scanWindow.checked) return `${base} Keep this open while scanning.`;
+  return `${base} Scanning opens in a separate window.`;
+}
+
+function refreshReadyToScanDetail(): void {
+  if (statusTitle.textContent === 'Ready to scan') statusDetail.textContent = readyToScanDetail();
+}
+
+scanWindow.addEventListener('change', () => {
+  saveScanWindowPreference(scanWindow.checked);
+  refreshReadyToScanDetail();
+});
 window.addEventListener('storage', event => {
   if (event.key === themeKey || event.key === null) {
     themePreference = loadThemePreference();
     applyTheme();
   }
-  if (event.key === scanWindowKey || event.key === null) scanWindow.checked = loadScanWindowPreference();
+  if (event.key === scanWindowKey || event.key === null) {
+    scanWindow.checked = loadScanWindowPreference();
+    refreshReadyToScanDetail();
+  }
 });
 
 async function openWindow(autoScan: boolean): Promise<void> {
@@ -285,11 +312,14 @@ popOut.addEventListener('click', async () => {
 interface StatusOptions {
   /** Error styling for the whole block. */
   error?: boolean;
+  /** A terminal state with no action; still neutral, but large enough to be the outcome. */
+  terminal?: boolean;
   code?: string;
   /** A failure shown beside results that are still valid, so the title can stay neutral. */
   problem?: { message: string; error: boolean };
   /** Marks a progress update; repeats of the same phase are announced sparingly. */
   phase?: ScanProgress['phase'];
+  openDetails?: boolean;
   announceExtra?: string;
 }
 
@@ -313,14 +343,24 @@ function syncDocumentTitle(): void {
   document.title = headline ? `${headline} — ${base}` : base;
 }
 
-function setStatus(title: string, detail: string, { error = false, code, problem, phase, announceExtra }: StatusOptions = {}): void {
+function setStatus(title: string, detail: string, { error = false, terminal = false, code, problem, phase, openDetails = phase === undefined, announceExtra }: StatusOptions = {}): void {
   // Assigning identical text still replaces the node and re-triggers a live
   // region announcement, so only write what actually changed.
   // Progress ticks must not re-open the details a user chose to collapse.
-  if (phase === undefined) scanDetails.open = true;
+  if (openDetails) scanDetails.open = true;
+  const main = scanDetails.parentElement;
+  if (main && scanActions) {
+    if (error) {
+      if (scanDetails.nextElementSibling !== scanActions) main.insertBefore(scanDetails, scanActions);
+    } else if (cancel.nextElementSibling !== scanDetails) {
+      main.insertBefore(scanDetails, cancel.nextSibling);
+    }
+  }
   if (statusTitle.textContent !== title) statusTitle.textContent = title;
   if (statusDetail.textContent !== detail) statusDetail.textContent = detail;
   status.dataset.error = String(error);
+  status.dataset.terminal = String(terminal);
+  status.dataset.scanning = String(phase !== undefined);
   statusProblem.textContent = problem?.message ?? '';
   statusProblem.dataset.error = String(problem?.error ?? false);
   statusProblem.hidden = !problem;
@@ -361,7 +401,11 @@ function clearGroups(): void {
   resultsAnnounceTimer = undefined;
   visible = [];
   displayed = 0;
+  plannedIdentities.clear();
+  planBar.hidden = true;
+  planCount.textContent = '0 selected';
   lookalikes = new Set();
+  lookalikePartners = new Map();
   comparisonSection.hidden = true;
   scanSummary.hidden = true;
   snapshotNote.textContent = '';
@@ -379,6 +423,7 @@ function clearGroups(): void {
   resultsFeedback.textContent = '';
   resultsSearch.value = '';
   resultsMin.value = '2';
+  resultsKind.value = 'all';
   resultsSort.value = 'playlist';
   clearResults.hidden = true;
   updateSettingsVisibility();
@@ -391,7 +436,10 @@ function allGroups(): readonly DuplicateGroup[] {
 
 function currentGroups(): DuplicateGroup[] {
   const mode = resultsSort.value as SortMode;
-  return visibleGroups(allGroups(), resultsSearch.value, mode || 'playlist', Number(resultsMin.value) || 2);
+  const filtered = visibleGroups(allGroups(), resultsSearch.value, mode || 'playlist', Number(resultsMin.value) || 2);
+  if (resultsKind.value === 'exact') return filtered.filter(group => !lookalikes.has(group.identity));
+  if (resultsKind.value === 'potential') return filtered.filter(group => lookalikes.has(group.identity));
+  return filtered;
 }
 
 /** Writes "#1 first · #101 · #245"; the hidden label keeps the meaning for screen readers. */
@@ -417,19 +465,186 @@ function confirmRowCopy(button: HTMLButtonElement, ok: boolean, name: string): v
   clearTimeout(copyTimers.get(button));
   button.textContent = ok ? 'Copied' : 'Failed';
   button.setAttribute('aria-label', ok ? `Copied ${name}` : `Copy failed: ${name}`);
-  const message = ok ? `Copied ${name}.` : 'Copy failed. Use CSV instead.';
+  const message = ok ? endSentence(`Copied ${name}`) : 'Copy failed. Use CSV instead.';
   resultsAnnouncer.textContent = message;
   copyTimers.set(button, setTimeout(() => {
-    button.textContent = 'Copy';
+    button.textContent = 'Copy details';
     button.setAttribute('aria-label', `Copy ${name}`);
     if (resultsAnnouncer.textContent === message) resultsAnnouncer.textContent = '';
   }, copiedMs));
 }
 
-function buildGroup(group: DuplicateGroup): HTMLLIElement {
+function hueFor(text: string): number {
+  let hash = 0;
+  for (let index = 0; index < text.length; index++) hash = (hash * 31 + text.charCodeAt(index)) >>> 0;
+  return hash % 360;
+}
+
+function artworkHue(color: string | null | undefined, fallback: number): number {
+  if (!color || !/^#[0-9a-f]{6}$/.test(color)) return fallback;
+  const r = parseInt(color.slice(1, 3), 16) / 255, g = parseInt(color.slice(3, 5), 16) / 255, b = parseInt(color.slice(5, 7), 16) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), delta = max - min;
+  if (!delta) return fallback;
+  const hue = max === r ? (g - b) / delta % 6 : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4;
+  return Math.round((hue * 60 + 360) % 360);
+}
+
+function rulerFor(group: DuplicateGroup): HTMLElement {
+  const ruler = document.createElement('span');
+  ruler.className = 'position-ruler';
+  ruler.setAttribute('aria-hidden', 'true');
+  const total = lastCompleted?.totalTracks ?? group.positions[group.positions.length - 1] ?? 1;
+  const scaleStart = document.createElement('span');
+  scaleStart.className = 'scale-label scale-start';
+  scaleStart.textContent = '1';
+  const scaleEnd = document.createElement('span');
+  scaleEnd.className = 'scale-label scale-end';
+  scaleEnd.textContent = number(total);
+  ruler.append(scaleStart, scaleEnd);
+  for (const percent of [25, 50, 75]) {
+    const division = document.createElement('span');
+    division.className = 'division';
+    division.style.left = `${percent}%`;
+    ruler.append(division);
+  }
+  const step = Math.ceil(group.positions.length / 64);
+  const shown = group.positions.length <= 64 ? group.positions :
+    group.positions.filter((_, index) => index % step === 0 || index === group.positions.length - 1);
+  for (const position of shown) {
+    const tick = document.createElement('span');
+    tick.className = `tick${position === group.positions[0] ? ' first' : ''}`;
+    tick.style.left = `${Math.max(0.5, Math.min(99.5, (position - 1) / Math.max(1, total - 1) * 100))}%`;
+    ruler.append(tick);
+  }
+  return ruler;
+}
+
+function measuredText(value: string): HTMLElement {
+  const measure = document.createElement('span');
+  measure.className = 'measure';
+  measure.textContent = value;
+  return measure;
+}
+
+function metadataLine(labelText: string, value: string, measurement = false, autoDir = false): HTMLElement {
+  const part = document.createElement('span');
+  const label = document.createElement('b');
+  label.textContent = labelText;
+  if (measurement) {
+    part.append(label, measuredText(value));
+  } else if (autoDir) {
+    const textNode = document.createElement('span');
+    textNode.dir = 'auto';
+    textNode.textContent = value;
+    part.append(label, textNode);
+  } else {
+    part.append(label, document.createTextNode(value));
+  }
+  return part;
+}
+
+function buildGroupDetails(group: DuplicateGroup, detail: HTMLDetailsElement): void {
+  if (detail.dataset.ready === 'true') return;
+  detail.dataset.ready = 'true';
   const { later } = splitPositions(group);
+  detail.append(rulerFor(group));
+  const meta = document.createElement('div');
+  meta.className = 'meta';
+  const counts = document.createElement('span');
+  counts.className = 'counts';
+  counts.textContent = `${number(group.copies)} copies · ${number(later.length)} extra`;
+  const positions = document.createElement('p');
+  positions.className = 'positions';
+  renderPositions(positions, group, maxInlinePositions);
+  meta.append(counts, positions);
+  detail.append(meta);
+  const facts = document.createElement('div');
+  facts.className = 'track-metadata';
+  facts.append(
+    metadataLine('Album:', group.albumName || 'Not provided', false, Boolean(group.albumName)),
+    metadataLine('Apple Music ID:', appleMusicId(group), true),
+    metadataLine('Duration:', group.durationMs != null ? formatDuration(group.durationMs) : 'Not provided', true),
+  );
+  detail.append(facts);
+  if (lookalikes.has(group.identity)) {
+    const related = lookalikePartners.get(group.identity);
+    if (related) {
+      const versions = document.createElement('div');
+      versions.className = 'version-compare';
+      const heading = document.createElement('h3');
+      heading.textContent = 'Possible versions side by side';
+      const grid = document.createElement('div');
+      grid.className = 'version-grid';
+      for (const [label, versionGroup] of [['This version', group], ['Other version', related]] as const) {
+        const cell = document.createElement('div');
+        cell.className = 'version-cell';
+        const strong = document.createElement('b');
+        strong.textContent = label;
+        const id = document.createElement('span');
+        id.className = 'measure';
+        id.textContent = `ID ${appleMusicId(versionGroup)}`;
+        const copies = document.createElement('span');
+        copies.textContent = `${number(versionGroup.copies)} copies`;
+        const album = document.createElement('span');
+        if (versionGroup.albumName) album.dir = 'auto';
+        album.textContent = versionGroup.albumName || 'Album not provided';
+        const duration = document.createElement('span');
+        duration.className = 'measure';
+        duration.textContent = versionGroup.durationMs != null ? formatDuration(versionGroup.durationMs) : 'Duration not provided';
+        cell.append(strong, id, copies, album, duration);
+        grid.append(cell);
+      }
+      versions.append(heading, grid);
+      detail.append(versions);
+    }
+    const note = document.createElement('p');
+    note.className = 'lookalike';
+    const explanation = document.createElement('span');
+    explanation.textContent = 'Different Apple Music songs with the same title and artist';
+    const identity = document.createElement('span');
+    identity.className = 'lookalike-id';
+    identity.append('· ID ', measuredText(appleMusicId(group)));
+    note.append(explanation, document.createTextNode(' '), identity);
+    detail.append(note);
+  }
+  const name = group.artist.trim() ? `${group.name} by ${group.artist}` : group.name;
+  const rowActions = document.createElement('div');
+  rowActions.className = 'row-actions';
+  if (group.positions.length > maxInlinePositions) {
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'more-positions';
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.textContent = `Show all ${number(group.positions.length)} positions`;
+    rowActions.append(toggle);
+  }
+  const copyGroup = document.createElement('button');
+  copyGroup.type = 'button';
+  copyGroup.className = 'copy-group';
+  copyGroup.textContent = 'Copy details';
+  copyGroup.setAttribute('aria-label', `Copy ${name}`);
+  const planToggle = document.createElement('button');
+  planToggle.type = 'button';
+  planToggle.className = 'plan-toggle';
+  const planned = plannedIdentities.has(group.identity);
+  planToggle.setAttribute('aria-pressed', String(planned));
+  planToggle.textContent = planned ? 'Selected' : 'Select';
+  planToggle.setAttribute('aria-label', `${planned ? 'Deselect' : 'Select'} ${name} for export`);
+  rowActions.append(copyGroup, planToggle);
+  detail.append(rowActions);
+}
+
+function prepareGroupDetails(detail: HTMLDetailsElement): void {
+  const item = detail.closest('li');
+  if (!(item instanceof HTMLLIElement)) return;
+  const group = rowGroups.get(item);
+  if (group) buildGroupDetails(group, detail);
+}
+
+function buildGroup(group: DuplicateGroup): HTMLLIElement {
   const item = document.createElement('li');
   rowGroups.set(item, group);
+  item.dataset.planned = String(plannedIdentities.has(group.identity));
   item.tabIndex = -1;
   // A span, not a p: summary content is limited to phrasing and heading content.
   const title = document.createElement('span');
@@ -455,52 +670,60 @@ function buildGroup(group: DuplicateGroup): HTMLLIElement {
     artist.textContent = group.artist;
     title.append(artist);
   }
+  const possibleVersion = lookalikes.has(group.identity);
+  if (possibleVersion) {
+    const matchRow = document.createElement('span');
+    matchRow.className = 'match-row';
+    const kind = document.createElement('span');
+    kind.className = 'match-kind';
+    kind.dataset.kind = 'potential';
+    kind.textContent = 'Possible version';
+    matchRow.append(kind);
+    const note = document.createElement('span');
+    note.className = 'match-note';
+    const identityNote = document.createElement('span');
+    identityNote.className = 'note-id';
+    identityNote.append('Different ID ', measuredText(appleMusicId(group)));
+    note.append(identityNote);
+    if (group.albumName) {
+      const albumNote = document.createElement('span');
+      albumNote.className = 'note-album';
+      albumNote.dir = 'auto';
+      albumNote.textContent = group.albumName;
+      note.append(document.createTextNode(' '), albumNote);
+    }
+    matchRow.append(note);
+    title.append(matchRow);
+  }
   const detail = document.createElement('details');
   detail.className = 'song-details';
   const summary = document.createElement('summary');
-  summary.append(title);
+  const artwork = document.createElement('span');
+  artwork.className = 'artwork';
+  artwork.setAttribute('aria-hidden', 'true');
+  const baseHue = hueFor(group.identity + group.name);
+  artwork.style.setProperty('--art-hue', String(artworkHue(group.artworkColor, baseHue)));
+  artwork.style.setProperty('--art-hue-2', String((baseHue + 146) % 360));
   const copyCount = document.createElement('span');
   copyCount.className = 'copy-count';
   copyCount.textContent = `${number(group.copies)} copies`;
-  summary.append(copyCount);
+  summary.append(artwork, title, copyCount);
   detail.append(summary);
   item.append(detail);
-  const meta = document.createElement('div');
-  meta.className = 'meta';
-  const counts = document.createElement('span');
-  counts.className = 'counts';
-  counts.textContent = `${number(group.copies)} copies · ${number(later.length)} extra`;
-  const positions = document.createElement('p');
-  positions.className = 'positions';
-  renderPositions(positions, group, maxInlinePositions);
-  meta.append(counts, positions);
-  detail.append(meta);
-  if (lookalikes.has(group.identity)) {
-    const note = document.createElement('p');
-    note.className = 'lookalike';
-    note.textContent = `Different Apple Music song, same title · Apple Music ID ${appleMusicId(group)}`;
-    detail.append(note);
-  }
-  const name = group.artist.trim() ? `${group.name} by ${group.artist}` : group.name;
-  if (group.positions.length > maxInlinePositions) {
-    const toggle = document.createElement('button');
-    toggle.type = 'button';
-    toggle.className = 'more-positions';
-    toggle.setAttribute('aria-expanded', 'false');
-    toggle.textContent = `Show all ${number(group.positions.length)} positions`;
-    detail.append(toggle);
-  }
-  const copyGroup = document.createElement('button');
-  copyGroup.type = 'button';
-  copyGroup.className = 'copy-group';
-  copyGroup.textContent = 'Copy';
-  copyGroup.setAttribute('aria-label', `Copy ${name}`);
-  detail.append(copyGroup);
   return item;
 }
 
+list.addEventListener('toggle', event => {
+  if (event.target instanceof HTMLDetailsElement && event.target.open && event.target.classList.contains('song-details')) {
+    prepareGroupDetails(event.target);
+  }
+}, true);
+
 list.addEventListener('click', event => {
   if (!(event.target instanceof Element)) return;
+  const summary = event.target.closest('summary');
+  if (summary?.parentElement instanceof HTMLDetailsElement && summary.parentElement.classList.contains('song-details') &&
+    !summary.parentElement.open) prepareGroupDetails(summary.parentElement);
   const button = event.target.closest('button');
   if (!(button instanceof HTMLButtonElement)) return;
   const item = button.closest('li');
@@ -531,6 +754,14 @@ list.addEventListener('click', event => {
     }
     return;
   }
+  if (button.classList.contains('plan-toggle')) {
+    if (plannedIdentities.has(group.identity)) plannedIdentities.delete(group.identity);
+    else plannedIdentities.add(group.identity);
+    updatePlanUI();
+    const planned = plannedIdentities.has(group.identity);
+    resultsAnnouncer.textContent = endSentence(planned ? `Selected ${name}` : `Deselected ${name}`);
+    return;
+  }
   if (!button.classList.contains('copy-group')) return;
   void copyText(formatGroupText(group)).then(ok => confirmRowCopy(button, ok, name));
 });
@@ -541,7 +772,7 @@ function updateResultsTitle(): void {
   const batching = displayed < visible.length;
   const count = number(visible.length);
   let text: string;
-  if (query || minCopies > 2) {
+  if (query || minCopies > 2 || resultsKind.value !== 'all') {
     text = `Repeated songs · ${count} of ${number(allGroups().length)} matching`;
     if (batching) text += ` · ${number(displayed)} shown`;
   } else {
@@ -559,6 +790,36 @@ function updateExportLabels(): void {
   copyResults.setAttribute('aria-label', labels.copyName);
   downloadResults.textContent = labels.csv;
   downloadResults.setAttribute('aria-label', labels.csvName);
+}
+
+function plannedGroups(): DuplicateGroup[] {
+  return allGroups().filter(group => plannedIdentities.has(group.identity));
+}
+
+function updatePlanUI(): void {
+  if (plannedIdentities.size > 0) {
+    const valid = new Set(allGroups().map(group => group.identity));
+    for (const identity of [...plannedIdentities]) if (!valid.has(identity)) plannedIdentities.delete(identity);
+  }
+  const selectedCount = plannedIdentities.size;
+  planBar.hidden = selectedCount === 0;
+  planCount.textContent = `${number(selectedCount)} ${selectedCount === 1 ? 'song' : 'songs'} selected`;
+  const allVisiblePlanned = visible.length > 0 && visible.every(group => plannedIdentities.has(group.identity));
+  planVisibleButton.textContent = allVisiblePlanned ? 'Deselect visible' : 'Select visible';
+  planVisibleButton.disabled = visible.length === 0;
+  for (const item of Array.from(list.querySelectorAll('li'))) {
+    const group = rowGroups.get(item);
+    if (!group) continue;
+    const planned = plannedIdentities.has(group.identity);
+    item.dataset.planned = String(planned);
+    const toggle = item.querySelector('.plan-toggle');
+    if (toggle instanceof HTMLButtonElement) {
+      const name = group.artist.trim() ? `${group.name} by ${group.artist}` : group.name;
+      toggle.setAttribute('aria-pressed', String(planned));
+      toggle.textContent = planned ? 'Selected' : 'Select';
+      toggle.setAttribute('aria-label', `${planned ? 'Deselect' : 'Select'} ${name} for export`);
+    }
+  }
 }
 
 function appendBatch(count: number = batchSize): void {
@@ -581,6 +842,7 @@ function appendBatch(count: number = batchSize): void {
   downloadResults.disabled = visible.length === 0;
   updateExportLabels();
   updateResultsTitle();
+  updatePlanUI();
 }
 
 function renderResults(): void {
@@ -676,6 +938,24 @@ function applyCompleted(completed: CompletedScan): void {
   notes.textContent = completed.notes;
   notes.hidden = !completed.notes;
   lookalikes = lookalikeIdentities(completed.groups);
+  const versionsByTitle = new Map<string, DuplicateGroup[]>();
+  for (const group of completed.groups) {
+    if (!lookalikes.has(group.identity)) continue;
+    const key = lookalikeKey(group);
+    let versions = versionsByTitle.get(key);
+    if (!versions) {
+      versions = [];
+      versionsByTitle.set(key, versions);
+    }
+    if (versions.length < 2) versions.push(group);
+  }
+  lookalikePartners = new Map();
+  for (const group of completed.groups) {
+    if (!lookalikes.has(group.identity)) continue;
+    const versions = versionsByTitle.get(lookalikeKey(group));
+    const partner = versions?.find(other => other.identity !== group.identity);
+    if (partner) lookalikePartners.set(group.identity, partner);
+  }
   const comparison = completed.comparison;
   comparisonSection.hidden = comparison === null;
   resolvedDetails.hidden = true;
@@ -689,7 +969,7 @@ function applyCompleted(completed: CompletedScan): void {
       newIdentities = new Set(comparison.data.added.map(group => group.identity));
       resolvedDetails.hidden = comparison.data.resolved.length === 0;
       const count = comparison.data.resolved.length;
-      resolvedSummary.textContent = `${number(count)} ${count === 1 ? 'song' : 'songs'} no longer repeated`;
+      resolvedSummary.textContent = `Show ${number(count)} resolved ${count === 1 ? 'song' : 'songs'}`;
       resolvedSongs.textContent = '';
       resolvedDetails.open = false;
     }
@@ -724,13 +1004,17 @@ function renderSummary(): void {
   resultsNote.hidden = completed.groups.length === 0;
   // The headline states the scan's outcome, not a claim the outcome logic avoids.
   const outcome = scanOutcome(summary);
+  scanSummary.dataset.outcome = outcome;
   summaryTitle.textContent = completed.groups.length > 0 ?
     `${number(completed.groups.length)} ${completed.groups.length === 1 ? 'song repeats' : 'songs repeat'}` :
     outcomeTitle[outcome];
   summaryDetail.textContent = completed.groups.length > 0 ?
     `${number(extraCount)} extra ${extraCount === 1 ? 'copy' : 'copies'} · ${number(completed.totalTracks)} songs scanned` :
     outcome === 'clean' ? `${number(completed.totalTracks)} songs scanned` : summaryLine(summary);
-  snapshotNote.textContent = `Scan from ${formatDate(completed.scannedAt)}`;
+  const scannedAt = document.createElement('span');
+  scannedAt.className = 'measure';
+  scannedAt.textContent = formatDate(completed.scannedAt);
+  snapshotNote.replaceChildren('Scanned ', scannedAt);
   // The note stays visible whenever the skip was partial (the browser suite pins it for
   // repeats); the "may be missing" hedge is only false when nothing could be checked.
   coverageNote.hidden = completed.unidentified === 0 || outcome === 'unchecked';
@@ -740,13 +1024,8 @@ function renderSummary(): void {
 }
 
 /** Caveats the summary line does not already state. */
-function scanNotesText(summary: ResultSummary, countVerified: boolean, modificationChecked: boolean): string {
+function scanNotesText(countVerified: boolean, modificationChecked: boolean): string {
   const lines: string[] = [];
-  // With no repeats, the summary line already says how many songs were skipped.
-  if (scanOutcome(summary) === 'duplicates' && summary.unidentified > 0) {
-    const one = summary.unidentified === 1;
-    lines.push(`${number(summary.unidentified)} ${one ? 'song had' : 'songs had'} no Apple Music ID and ${one ? 'was' : 'were'} skipped.`);
-  }
   if (!countVerified) lines.push('Apple Music gave no song total, so the count could not be double-checked.');
   if (!modificationChecked) {
     lines.push('Apple Music did not say when this playlist last changed, so edits that keep the song count the same cannot be detected. Scan again after you edit it.');
@@ -771,7 +1050,7 @@ function restoreCached(cached: CachedScan): CompletedScan {
     totalTracks: cached.totalTracks,
     unidentified: cached.unidentified,
     // Rebuilt rather than read back, so a scan saved by an older version gets today's wording.
-    notes: scanNotesText(summarize(cached.totalTracks, cached.groups, cached.unidentified), cached.countVerified, cached.modificationChecked),
+    notes: scanNotesText(cached.countVerified, cached.modificationChecked),
     cached: true,
     modified: cached.modified,
     revision: cached.revision,
@@ -824,9 +1103,9 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-function downloadCsv(): void {
+function downloadCsv(groups: readonly DuplicateGroup[] = visible): void {
   // The BOM lets Excel detect UTF-8 instead of mangling non-ASCII names.
-  const blob = new Blob(['\uFEFF' + toCsv(visible)], { type: 'text/csv;charset=utf-8' });
+  const blob = new Blob(['\uFEFF' + toCsv(groups)], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
@@ -834,7 +1113,7 @@ function downloadCsv(): void {
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 /**
@@ -910,6 +1189,7 @@ async function initialize(): Promise<void> {
   busy = true;
   failure = null;
   shownPlaylist = null;
+  tabClosed = false;
   // A new connection may target a different playlist; never carry the previous
   // playlist's results into it. A cache for this playlist is restored below.
   lastCompleted = null;
@@ -946,26 +1226,24 @@ async function initialize(): Promise<void> {
     if (cached) {
       const restored = restoreCached(cached);
       showPlaylistName(cached.playlistName, cached.playlistName);
-      setStatus('Showing last scan', `${lastScanDetail(restored)} Checking Apple Music…`);
+      setStatus('Showing last scan', `${lastScanDetail(restored)} Checking Apple Music…`, { openDetails: false });
     } else {
       // The badge outlives the popup, so a different playlist must not inherit it.
       setBadge(null);
     }
     const info = await candidate.metadata();
-    if (playlist.kind === 'catalog' && playlist.storefront === null) {
-      cached = await withScanCache(() => loadCachedScan(playlist.id, info.storefront), null);
-      if (cached) restoreCached(cached);
-    } else if (cached) {
-      const currentCached = await withScanCache(() => loadCachedScan(playlist.id, playlist.storefront), null);
-      if (!currentCached) {
+    const cacheStorefront = playlist.kind === 'catalog' ? (playlist.storefront ?? info.storefront ?? null) : null;
+    const currentCached = await withScanCache(() => loadCachedScan(playlist.id, cacheStorefront), null);
+    if (!currentCached) {
+      if (cached) {
         lastCompleted = null;
         clearGroups();
         setBadge(null);
-        cached = null;
-      } else if (currentCached.scannedAt !== cached.scannedAt || currentCached.scanId !== cached.scanId) {
-        cached = currentCached;
-        restoreCached(cached);
       }
+      cached = null;
+    } else if (!cached || currentCached.scannedAt !== cached.scannedAt || currentCached.scanId !== cached.scanId) {
+      cached = currentCached;
+      restoreCached(cached);
     }
     currentPlaylistName = info.name;
     showPlaylistName(info.name, info.name);
@@ -982,19 +1260,21 @@ async function initialize(): Promise<void> {
       (playlist.kind !== 'catalog' || previousCompleted.cacheRef.storefront === (info.storefront ?? null));
     if (restoreUncached) applyCompleted(previousCompleted);
     if (cached && lastCompleted) {
-      setStatus('Showing last scan', `${lastScanDetail(lastCompleted)} ${refreshAdvice[cacheFreshness(cached, info)]}`);
+      setStatus('Showing last scan', `${lastScanDetail(lastCompleted)} ${refreshAdvice[cacheFreshness(cached, info)]}`, { openDetails: false });
     } else if (restoreUncached) {
-      setStatus('Showing last scan', `${lastScanDetail(previousCompleted)} ${refreshAdvice[cacheFreshness(previousCompleted, info)]}`);
+      setStatus('Showing last scan', `${lastScanDetail(previousCompleted)} ${refreshAdvice[cacheFreshness(previousCompleted, info)]}`, { openDetails: false });
     } else {
       // No cache, or the user cleared it while this connection was in flight:
       // neither case may claim to be showing a cached scan.
-      setStatus('Ready to scan', 'Find songs listed more than once. Keep this open while scanning.');
+      setStatus('Ready to scan', readyToScanDetail());
     }
   } catch (error) {
-    if (error instanceof ScanError && error.code === 'TAB_CLOSED' && previousCompleted &&
-      clearCount === clearAtStart && !clearingResults) {
-      applyCompleted(previousCompleted);
-      showPlaylistName(previousCompleted.playlistName, previousCompleted.playlistName);
+    if (error instanceof ScanError && error.code === 'TAB_CLOSED') {
+      tabClosed = true;
+      if (previousCompleted && clearCount === clearAtStart && !clearingResults) {
+        applyCompleted(previousCompleted);
+        showPlaylistName(previousCompleted.playlistName, previousCompleted.playlistName);
+      }
     }
     const { message, recovery } = connectFailure(error);
     const code = errorCode(error);
@@ -1006,7 +1286,7 @@ async function initialize(): Promise<void> {
     } else {
       if (recovery === 'navigate') showPlaylistName('No playlist open');
       else if (!currentPlaylistName) showPlaylistName('Playlist unavailable');
-      setStatus(neutralTitle ?? 'Could not connect', message, { error: !neutralTitle, code });
+      setStatus(neutralTitle ?? 'Could not connect', message, { error: !neutralTitle, terminal: neutralTitle !== undefined, code });
       setBadge(null);
     }
   } finally {
@@ -1040,9 +1320,17 @@ async function recheckPinnedTab(): Promise<void> {
   let shouldInit = false;
   try {
     let current: PlaylistRef | null;
-    try { current = detectPlaylist((await chrome.tabs.get(pinned)).url ?? ''); } catch { current = null; }
+    let missingTab = false;
+    try {
+      const tab = await chrome.tabs.get(pinned);
+      try { current = detectPlaylist(tab.url ?? ''); } catch { current = null; }
+    } catch {
+      current = null;
+      missingTab = true;
+    }
     if (busy || clearingResults) { recheckPending = true; return; }
-    shouldInit = current?.id !== shownPlaylist?.id || current?.kind !== shownPlaylist?.kind ||
+    shouldInit = (missingTab && !tabClosed) || (!missingTab && tabClosed) ||
+      current?.id !== shownPlaylist?.id || current?.kind !== shownPlaylist?.kind ||
       (current?.kind === 'catalog' && current.storefront !== shownPlaylist?.storefront) || failure === 'none';
   } finally {
     rechecking = false;
@@ -1123,7 +1411,7 @@ function reveal(count: number): void {
   const firstNew = displayed;
   appendBatch(count);
   const first = list.children[firstNew] as HTMLElement | undefined;
-  // The note joins the sticky bar; measure it before scrolling so the new row lands below the whole bar.
+  // Measure the live sticky strip before scrolling so the new row lands below it.
   resultsFeedback.textContent = `Showing ${number(displayed)} of ${number(visible.length)}.`;
   syncControlsHeight();
   first?.focus({ preventScroll: true });
@@ -1141,10 +1429,12 @@ window.addEventListener('pagehide', () => scanController?.abort());
 resultsSearch.addEventListener('input', onSearchInput);
 resultsSort.addEventListener('change', renderResultsNow);
 resultsMin.addEventListener('change', renderResultsNow);
+resultsKind.addEventListener('change', renderResultsNow);
 
 resetFilters.addEventListener('click', () => {
   resultsSearch.value = '';
   resultsMin.value = '2';
+  resultsKind.value = 'all';
   renderResultsNow();
   resultsSearch.focus();
   resultsFeedback.textContent = 'Search and filters cleared.';
@@ -1173,6 +1463,7 @@ document.addEventListener('keydown', event => {
   }
   if (event.key === 'Escape' && target === resultsSearch) {
     if (resultsSearch.value) {
+      event.preventDefault();
       resultsSearch.value = '';
       renderResultsNow();
       resultsFeedback.textContent = '';
@@ -1183,22 +1474,58 @@ document.addEventListener('keydown', event => {
   }
 });
 
-copyResults.addEventListener('click', async () => {
+planVisibleButton.addEventListener('click', () => {
+  const unselect = visible.length > 0 && visible.every(group => plannedIdentities.has(group.identity));
+  for (const group of visible) unselect ? plannedIdentities.delete(group.identity) : plannedIdentities.add(group.identity);
+  updatePlanUI();
+  resultsAnnouncer.textContent = unselect ? 'Deselected visible songs.' : 'Selected visible songs.';
+});
+
+copyPlan.addEventListener('click', async () => {
   const completed = lastCompleted;
-  if (!completed) return;
-  const all = completed.groups;
-  const scope = visible.length < all.length ?
-    `Filtered to ${number(visible.length)} of ${number(all.length)} repeated songs.` : undefined;
-  const text = formatResultsText(currentPlaylistName || 'Current playlist', visible,
-    summarize(completed.totalTracks, all, completed.unidentified), completed.notes, scope);
-  if (await copyText(text)) {
-    resultsFeedback.textContent = exportLabels(visible.length, visible.length < all.length).copied;
-  } else {
-    resultsFeedback.textContent = 'Copy failed. Use CSV instead.';
+  const selected = plannedGroups();
+  if (!selected.length || !completed) return;
+  const ok = await copyText(formatReviewPlan(currentPlaylistName || 'Current playlist', selected));
+  if (lastCompleted !== completed) return;
+  resultsFeedback.textContent = ok ?
+    `Copied ${number(selected.length)} selected ${selected.length === 1 ? 'song' : 'songs'}.` : 'Copy failed. Use CSV instead.';
+});
+
+downloadPlan.addEventListener('click', () => {
+  const selected = plannedGroups();
+  if (!selected.length) return;
+  downloadCsv(selected);
+  resultsFeedback.textContent = `Downloaded ${number(selected.length)} selected ${selected.length === 1 ? 'song' : 'songs'} as CSV.`;
+});
+
+clearPlan.addEventListener('click', () => {
+  const refocus = planBar.contains(document.activeElement);
+  plannedIdentities.clear();
+  updatePlanUI();
+  resultsAnnouncer.textContent = 'Selection cleared.';
+  if (refocus) {
+    if (!planVisibleButton.disabled) planVisibleButton.focus();
+    else resultsSearch.focus();
   }
 });
 
+copyResults.addEventListener('click', async () => {
+  const completed = lastCompleted;
+  if (!completed || !visible.length) return;
+  const all = completed.groups;
+  const copiedCount = visible.length;
+  const filtered = copiedCount < all.length;
+  const scope = filtered ?
+    `Filtered to ${number(copiedCount)} of ${number(all.length)} repeated songs.` : undefined;
+  const text = formatResultsText(currentPlaylistName || 'Current playlist', visible,
+    summarize(completed.totalTracks, all, completed.unidentified), completed.notes, scope);
+  const ok = await copyText(text);
+  if (lastCompleted !== completed) return;
+  resultsFeedback.textContent = ok ? exportLabels(copiedCount, filtered).copied : 'Copy failed. Use CSV instead.';
+});
+
 downloadResults.addEventListener('click', () => {
+  if (!visible.length) return;
   downloadCsv();
   resultsFeedback.textContent = exportLabels(visible.length, visible.length < allGroups().length).downloaded;
 });
@@ -1226,7 +1553,8 @@ clearResults.addEventListener('click', async () => {
   if (failure === 'rescan') failure = null;
   updateScanLabel();
   setStatus('Results cleared', scan.hidden ? 'This playlist cannot be scanned from here.' :
-    source ? 'Run a scan to find repeated songs again.' : `Press ${scan.textContent}, then scan again.`);
+    source ? 'Run a scan to find repeated songs again.' :
+      busy ? 'Still checking the current playlist.' : `Press ${scan.textContent}, then scan again.`);
   // The button that had focus is now hidden; keep keyboard users in the popup.
   focusScan();
   replayRecheck();
@@ -1235,6 +1563,7 @@ clearResults.addEventListener('click', async () => {
 
 function elapsedText(elapsedMs: number): string {
   const seconds = Math.floor(elapsedMs / 1000);
+  if (seconds === 0) return '<1s elapsed';
   if (seconds < 60) return `${seconds}s elapsed`;
   const minutes = Math.floor(seconds / 60);
   const remainder = seconds % 60;
@@ -1244,7 +1573,8 @@ function elapsedText(elapsedMs: number): string {
 /** One progress report as status text. A retry says so, because the wait looks like a freeze. */
 function progressStatus(event: ScanProgress, keepNote: string): { title: string; detail: string } {
   const count = event.total === null ? number(event.retrieved) : `${number(event.retrieved)} of ${number(event.total)}`;
-  const retrieved = `${count} songs retrieved · ${elapsedText(event.elapsedMs)}`;
+  const percent = event.total === null || event.total <= 0 ? '' : ` · ${Math.min(100, Math.floor(event.retrieved / event.total * 100))}%`;
+  const retrieved = `${count} songs retrieved${percent} · ${elapsedText(event.elapsedMs)}`;
   const keepOpen = `Keep this open while scanning.${keepNote}`;
   switch (event.phase) {
     case 'validating':
@@ -1280,19 +1610,22 @@ async function startScan(): Promise<void> {
       const tabId = connectedTabId;
       const existing = tabId === null ? null : await scanWindowForTab(tabId);
       if (existing !== null && tabId !== null) {
+        const storefront = currentPlaylist.kind === 'catalog' ? (currentPlaylist.storefront ?? resolvedStorefront ?? undefined) : undefined;
+        writeScanRequest(tabId, currentPlaylist.id, storefront);
+        const written = storedScanRequest(tabId)?.raw;
         try {
           await chrome.windows.update(existing, { focused: true });
-          writeScanRequest(tabId, currentPlaylist.id,
-            currentPlaylist.kind === 'catalog' ? (currentPlaylist.storefront ?? resolvedStorefront ?? undefined) : undefined);
           return;
-        } catch { /* The matching window may have closed after enumeration. */ }
+        } catch {
+          if (written) consumeScanRequest(tabId, written);
+        }
       }
       await openWindow(true);
     } catch {
       setStatus('Could not open a scan window', 'Try again, or turn off “Scan in a separate window” to scan here.');
     } finally {
       busy = false;
-      scan.disabled = false;
+      scan.disabled = clearingResults;
       updatePopOut();
       if (refocus) focusScan();
     }
@@ -1362,11 +1695,12 @@ async function startScan(): Promise<void> {
       const trackCount = result.tracks.length;
       const unidentifiedCount = duplicates.unidentified;
       const resultSummary = summarize(trackCount, duplicates.groups, unidentifiedCount);
-      const scanCaveats = scanNotesText(resultSummary, result.countVerified, result.modificationChecked);
+      const scanCaveats = scanNotesText(result.countVerified, result.modificationChecked);
       // Without results on screen, the caveats have nowhere else to go.
       const notesInStatus = duplicates.groups.length === 0 && scanCaveats ? `\n${scanCaveats}` : '';
       const scannedAt = Date.now();
       const storefront = playlist.kind === 'catalog' ? result.info.storefront ?? null : null;
+      resolvedStorefront = storefront;
       const playlistId = playlist.id;
       const cacheRef: ScanCacheRef = { playlistId, storefront, scannedAt, scanId: crypto.randomUUID() };
       const cachedPayload: CachedScan = {
@@ -1422,8 +1756,9 @@ async function startScan(): Promise<void> {
       });
       if (!saved) resultsFeedback.textContent = tooLargeToKeep;
     } catch (error) {
-      if (regionlessCatalog && scanStorefront !== undefined && lastCompleted?.cacheRef.storefront !== scanStorefront) {
-        lastCompleted = null;
+      if (regionlessCatalog && scanStorefront !== undefined) {
+        resolvedStorefront = scanStorefront;
+        if (lastCompleted?.cacheRef.storefront !== scanStorefront) lastCompleted = null;
       }
       // A failed or cancelled scan never replaces the last completed result. When
       // one exists, restore it and state plainly that it is not this scan's output.
@@ -1442,9 +1777,10 @@ async function startScan(): Promise<void> {
         setBadge(null);
         setStatus(cancelled ? 'Scan cancelled' : 'Scan failed', errorMessage(error), { error: !cancelled, code });
       }
-      if (recovery === 'reconnect') {
+      if (recovery === 'reconnect' || recovery === 'navigate') {
         source = null;
         currentPlaylist = null;
+        resolvedStorefront = null;
       }
     } finally {
       // Hiding the focused Cancel button would drop keyboard focus onto the body.
@@ -1467,16 +1803,18 @@ async function startScan(): Promise<void> {
   };
   if (scanTabId !== null && typeof navigator.locks?.request === 'function') {
     let competing = false;
+    let started = false;
     try {
       await navigator.locks.request(`amdf:scan-tab:${scanTabId}`, { ifAvailable: true }, async lock => {
         if (lock === null) {
           competing = true;
           return;
         }
+        started = true;
         await runScan();
       });
     } catch {
-      await runScan();
+      if (!started) await runScan();
       return;
     }
     if (!competing) return;

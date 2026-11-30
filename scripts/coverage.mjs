@@ -8,7 +8,7 @@ const FILE_LINE_THRESHOLD = 90;
 
 // Fresh state. `.cache/lcov` is keyed by the bundles we actually run below, so
 // stale reports from removed test files cannot leak into the merged numbers.
-for (const dir of ['.cache/tests', '.cache/covrun', '.cache/c8', 'coverage']) {
+for (const dir of ['.cache/tests', '.cache/covrun', '.cache/c8', '.cache/lcov', 'coverage']) {
   await rm(dir, { recursive: true, force: true });
 }
 
