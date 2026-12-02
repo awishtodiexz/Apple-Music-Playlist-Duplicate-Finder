@@ -18,6 +18,8 @@ const maxNotes = 20_000;
 // ECMAScript's maximum valid Date value; larger timestamps render as "Invalid Date".
 const maxTimestamp = 8_640_000_000_000_000;
 const playlistIdPattern = /^(?:p|pl)\.[A-Za-z0-9_-]{1,126}$/;
+const catalogIdentityPattern = /^catalog:\d{1,128}$/;
+const libraryIdentityPattern = /^library:i\.[A-Za-z0-9-]{1,126}$/;
 
 export interface CachedScan {
   version: 1;
@@ -89,6 +91,8 @@ function isGroup(value: unknown): value is DuplicateGroup {
   const group = value as Partial<DuplicateGroup>;
   if (typeof group.identity !== 'string' || group.identity.length === 0 ||
     group.identity.length > maxIdentity) return false;
+  const catalogIdentity = catalogIdentityPattern.test(group.identity);
+  if (!catalogIdentity && !libraryIdentityPattern.test(group.identity)) return false;
   if (typeof group.name !== 'string' || group.name.length > maxText ||
     typeof group.artist !== 'string' || group.artist.length > maxText) return false;
   if (!(group.albumName === undefined || group.albumName === null ||
@@ -102,7 +106,7 @@ function isGroup(value: unknown): value is DuplicateGroup {
   if (!Array.isArray(group.positions) || group.positions.length !== group.copies ||
     group.positions.length > maxTracks) return false;
   const { libraryIds } = group;
-  if (libraryIds !== undefined && (!/^catalog:\d{1,128}$/.test(group.identity) ||
+  if (libraryIds !== undefined && (!catalogIdentity ||
     !Array.isArray(libraryIds) || libraryIds.length > group.copies ||
     libraryIds.some(id => typeof id !== 'string' || id.length > 128 || !/^i\.[A-Za-z0-9-]+$/.test(id)) ||
     new Set(libraryIds).size !== libraryIds.length)) return false;

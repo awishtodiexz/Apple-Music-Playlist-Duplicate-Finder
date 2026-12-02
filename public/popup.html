@@ -10,36 +10,75 @@
   <body>
     <header class="session-header">
       <div class="brand-lockup">
-        <span class="brand-mark" aria-hidden="true"><span></span></span>
-        <h1>Duplicate Finder <span>Apple Music session log</span></h1>
+        <img class="brand-mark" src="icon-32.png" width="22" height="22" alt="">
+        <h1>Duplicate Finder <span>Apple Music playlists</span></h1>
       </div>
-      <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Theme: Auto. Switch to Light.">Theme: Auto</button>
+      <div class="session-tools">
+        <button id="pop-out" class="popout-button" type="button" hidden title="Open in a window">
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path d="M6.5 3h-4v10h10V9.5"/>
+            <path d="M9 2.5h4.5V7"/>
+            <path d="M13.5 2.5 8 8"/>
+          </svg>
+          <span>Open window</span>
+        </button>
+        <details id="settings" name="session-tools">
+          <summary><span>Settings</span><span class="summary-cue" aria-hidden="true"></span></summary>
+          <div class="session-panel">
+            <div class="settings-row">
+              <span id="theme-label">Theme</span>
+              <button id="theme-toggle" class="secondary theme-toggle" type="button" aria-label="Theme: Auto. Switch to Light." title="Theme: Auto. Switch to Light.">Auto</button>
+            </div>
+            <label id="scan-window-option" class="check-option" for="scan-window"><input id="scan-window" type="checkbox" checked> Scan in a separate window</label>
+            <button id="clear-results" class="secondary" type="button" hidden>Clear results</button>
+            <p class="settings-note">Read-only · Removal stays in Apple Music</p>
+            <p class="settings-note version-note">Version <span id="version" class="version"></span></p>
+            <details id="scan-details" class="nested-details" hidden>
+              <summary><span>Session log</span><span class="summary-cue" aria-hidden="true"></span></summary>
+              <ol id="session-log"></ol>
+            </details>
+          </div>
+        </details>
+      </div>
     </header>
     <main>
       <section class="playlist" aria-labelledby="playlist-label">
-        <h2 id="playlist-label">Current playlist</h2>
+        <h2 id="playlist-label" class="visually-hidden">Current playlist</h2>
         <p id="playlist-name" dir="auto">Detecting playlist…</p>
+        <div class="playlist-meta-row">
+          <p id="playlist-meta" hidden></p>
+          <button id="focus-playlist" class="link-button" type="button" hidden>Open playlist</button>
+        </div>
       </section>
       <section id="scan-summary" hidden aria-labelledby="summary-title">
-        <h2 id="summary-title" tabindex="-1"></h2>
+        <div id="summary-heading">
+          <h2 id="summary-title" tabindex="-1"></h2>
+        </div>
         <p id="summary-detail"></p>
         <p id="snapshot-note"></p>
         <p id="coverage-note" hidden></p>
       </section>
-      <div class="actions">
+      <div id="scan-actions" class="actions">
         <button id="scan" type="button" disabled>Scan for duplicates</button>
       </div>
-      <button id="cancel" class="secondary" type="button" hidden>Cancel scan</button>
-      <details id="scan-details" open>
-        <summary><span>Session log</span><span class="summary-cue" aria-hidden="true"></span></summary>
-        <section id="status">
-          <h2 id="status-title">Connecting to Apple Music…</h2>
-          <p id="status-detail">Find songs listed more than once.</p>
-          <p id="status-problem" hidden></p>
-          <p id="status-code" hidden></p>
+      <section id="status" aria-labelledby="status-title">
+        <h2 id="status-title">Connecting to Apple Music…</h2>
+        <p id="status-detail">Matches exact Apple Music IDs and lists their positions here. Scanning never changes your library.</p>
+        <p id="status-problem" hidden></p>
+        <p id="status-code" hidden></p>
+        <div id="scan-metrics" hidden>
+          <div class="scan-metric-row">
+            <span id="scan-count" class="measure"></span>
+            <strong id="scan-percent" class="measure"></strong>
+          </div>
           <progress id="scan-progress" aria-label="Playlist scan progress" hidden></progress>
-        </section>
-      </details>
+          <div class="scan-metric-row scan-time-row">
+            <span id="scan-elapsed" class="measure"></span>
+            <span id="scan-remaining" class="measure"></span>
+          </div>
+        </div>
+        <button id="cancel" class="secondary cancel-action" type="button" hidden>Cancel scan</button>
+      </section>
       <p id="status-announcer" class="visually-hidden" role="status"></p>
       <section id="scan-comparison" hidden aria-labelledby="comparison-title">
         <h2 id="comparison-title">Since your last scan</h2>
@@ -50,55 +89,61 @@
         </details>
       </section>
       <section id="results" hidden aria-labelledby="results-title">
-        <div class="results-heading">
-          <h2 id="results-title" tabindex="-1">Repeated songs</h2>
-          <p id="results-note" hidden>Matched by ID</p>
-        </div>
+        <h2 id="results-title" class="visually-hidden" tabindex="-1">Duplicate songs</h2>
         <div id="results-controls">
           <div id="results-toolbar">
-            <div class="toolbar-row search-row">
-              <label class="visually-hidden" for="results-search">Search repeated songs</label>
-              <div class="search-field">
-                <input id="results-search" type="search" placeholder="Search song or artist" autocomplete="off" spellcheck="false">
+            <div class="toolbar-row tools-row">
+              <div id="search-shell" class="search-field">
+                <label class="visually-hidden" for="results-search">Search duplicate songs</label>
+                <input id="results-search" type="search" placeholder="Song or artist" autocomplete="off" spellcheck="false">
               </div>
-              <button id="plan-visible" class="secondary plan-visible" type="button">Select visible</button>
+              <label class="visually-hidden" for="results-sort">Sort duplicate songs</label>
+              <select id="results-sort">
+                <option value="playlist">Playlist order</option>
+                <option value="bottom-up">Bottom-up positions</option>
+                <option value="copies">Most copies</option>
+                <option value="song">Song A–Z</option>
+                <option value="artist">Artist A–Z</option>
+              </select>
+              <button id="results-tools-toggle" class="secondary tools-toggle" type="button" aria-expanded="false" aria-controls="results-options" aria-label="Filter controls" title="Filters"><span class="filter-label">Filters</span><span class="summary-cue" aria-hidden="true"></span></button>
+              <button id="export-toggle" class="secondary tools-toggle" type="button" aria-expanded="false" aria-controls="export-options">Export<span class="summary-cue" aria-hidden="true"></span></button>
             </div>
-            <div id="plan-bar" hidden>
-              <span id="plan-count">0 selected</span>
-              <button id="copy-plan" class="secondary" type="button">Copy selected</button>
-              <button id="download-plan" class="secondary" type="button">CSV</button>
-              <button id="clear-plan" class="text-action" type="button">Clear</button>
+            <div class="review-tools">
+              <label class="master-check" for="plan-master">
+                <input id="plan-master" type="checkbox">
+                <span id="plan-master-label">Select all</span>
+              </label>
+              <button id="toggle-details" class="link-button" type="button" hidden>Expand all</button>
             </div>
+          </div>
+          <div id="results-options" hidden>
+            <div class="toolbar-row">
+              <label class="visually-hidden" for="results-min">Minimum copies</label>
+              <select id="results-min">
+                <option value="2">2+ copies</option><option value="3">3+ copies</option>
+                <option value="4">4+ copies</option><option value="5">5+ copies</option>
+              </select>
+              <label class="visually-hidden" for="results-kind">Match type</label>
+              <select id="results-kind">
+                <option value="all">All rows</option>
+                <option value="exact">Exact only</option>
+                <option value="potential">Possible versions</option>
+              </select>
+            </div>
+            <p class="filter-note">Possible versions are separate Apple Music IDs and are never merged.</p>
+          </div>
+          <div id="export-options" hidden>
+            <button id="copy-results" class="secondary" type="button" aria-label="Copy duplicate song summary">Copy summary</button>
+            <button id="download-results" class="secondary" type="button" aria-label="Download duplicate songs as CSV">Download CSV</button>
           </div>
         </div>
-        <details id="results-options">
-          <summary><span>Filter, sort &amp; export</span><span class="summary-cue" aria-hidden="true"></span></summary>
-          <div class="toolbar-row">
-            <label for="results-min">Copies</label>
-            <select id="results-min">
-              <option value="2">2+ copies</option><option value="3">3+ copies</option>
-              <option value="4">4+ copies</option><option value="5">5+ copies</option>
-            </select>
-            <label class="visually-hidden" for="results-kind">Match type</label>
-            <select id="results-kind">
-              <option value="all">All matches</option>
-              <option value="exact">Exact IDs only</option>
-              <option value="potential">Possible versions</option>
-            </select>
-          </div>
-          <div class="toolbar-row">
-            <label class="visually-hidden" for="results-sort">Sort repeated songs</label>
-            <select id="results-sort">
-              <option value="playlist">Playlist order</option>
-              <option value="copies">Most copies</option>
-              <option value="song">Song A–Z</option>
-              <option value="artist">Artist A–Z</option>
-            </select>
-            <button id="copy-results" class="secondary" type="button" aria-label="Copy all repeated songs">Copy all</button>
-            <button id="download-results" class="secondary" type="button" aria-label="Download repeated songs as CSV">CSV</button>
-          </div>
-        </details>
-        <p id="results-feedback" role="status"></p>
+        <div id="plan-bar" hidden>
+          <span id="plan-count"></span>
+          <button id="copy-plan" class="secondary" type="button">Copy summary</button>
+          <button id="download-plan" class="secondary" type="button">Download CSV</button>
+        </div>
+        <p id="results-scope" hidden></p>
+        <div id="results-feedback" role="status" hidden><span id="results-feedback-text"></span><button id="dismiss-feedback" type="button" aria-label="Dismiss notification"><svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button></div>
         <p id="results-empty" hidden>No matching songs. <button id="reset-filters" class="link-button" type="button">Clear search and filters</button></p>
         <div id="results-scroll">
           <ul id="duplicate-list"></ul>
@@ -111,18 +156,5 @@
       <p id="scan-notes" hidden></p>
       <p id="results-announcer" class="visually-hidden" role="status"></p>
     </main>
-    <footer>
-      <details id="settings">
-        <summary><span>Settings</span><span class="summary-cue" aria-hidden="true"></span></summary>
-        <button id="clear-results" class="secondary" type="button" hidden>Clear results</button>
-        <label id="scan-window-option" class="check-option" for="scan-window"><input id="scan-window" type="checkbox" checked> Scan in a separate window</label>
-      </details>
-      <span class="read-only-note">Read-only. Removal stays in Apple Music</span>
-      <div class="footer-meta">
-        <span id="version" class="version"></span>
-        <span id="popout-separator" aria-hidden="true" hidden>·</span>
-        <button id="pop-out" class="link-button" type="button" hidden>Open in a window</button>
-      </div>
-    </footer>
   </body>
 </html>

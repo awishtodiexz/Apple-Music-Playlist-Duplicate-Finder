@@ -1,6 +1,6 @@
 import type { DuplicateGroup } from './types';
 
-export type SortMode = 'playlist' | 'copies' | 'song' | 'artist';
+export type SortMode = 'playlist' | 'bottom-up' | 'copies' | 'song' | 'artist';
 
 export interface ResultSummary {
   scanned: number;
@@ -20,6 +20,11 @@ export function summarize(scanned: number, groups: readonly DuplicateGroup[], un
 
 function sortInPlace(groups: DuplicateGroup[], mode: SortMode): DuplicateGroup[] {
   switch (mode) {
+    case 'bottom-up': {
+      const lastPosition = (group: DuplicateGroup): number => group.positions[group.positions.length - 1] ?? 0;
+      groups.sort((a, b) => lastPosition(b) - lastPosition(a) || a.positions[0]! - b.positions[0]!);
+      break;
+    }
     case 'copies':
       groups.sort((a, b) => b.copies - a.copies || a.positions[0]! - b.positions[0]!);
       break;
@@ -100,7 +105,7 @@ const numberFormat = new Intl.NumberFormat();
 const nbsp = '\u00A0';
 
 /**
- * A row's positions as "#1 first · #101 · #245". Each separator is glued to the position
+ * A row's extra positions as "#101 · #245". Each separator is glued to the position
  * before it with a no-break space, so a wrapped line can end with "·" but never start
  * with one. `limit` caps how many positions are written; the rest become a "+N more" token.
  */
@@ -108,18 +113,16 @@ export function positionParts(group: Pick<DuplicateGroup, 'positions'>, limit = 
   const { first, later } = splitPositions(group);
   const shown = later.slice(0, Math.max(0, limit - 1));
   const hidden = later.length - shown.length;
-  const tokens = [`#${numberFormat.format(first)}${nbsp}first`, ...shown.map(position => `#${numberFormat.format(position)}`)];
+  const tokens = shown.map(position => `#${numberFormat.format(position)}`);
   if (hidden > 0) tokens.push(`+${numberFormat.format(hidden)}${nbsp}more`);
   const joined = tokens.map((token, index) => index < tokens.length - 1 ? `${token}${nbsp}·` : token);
-  return { first: joined[0]!, later: joined.length > 1 ? ` ${joined.slice(1).join(' ')}` : '' };
+  return { first: `#${numberFormat.format(first)}`, later: joined.join(' ') };
 }
 
 export const lookalikeKey = (group: Pick<DuplicateGroup, 'name' | 'artist'>): string => {
   const name = group.name.trim().toLowerCase();
   return `${name.length}:${name}:${group.artist.trim().toLowerCase()}`;
 };
-
-const groupKey = lookalikeKey;
 
 /**
  * Identities of rows whose name and artist match another row. Groups are keyed by Apple Music
@@ -130,7 +133,7 @@ export function lookalikeIdentities(groups: readonly DuplicateGroup[]): Set<stri
   const firstByKey = new Map<string, DuplicateGroup | null>();
   const lookalikes = new Set<string>();
   for (const group of groups) {
-    const key = groupKey(group);
+    const key = lookalikeKey(group);
     const first = firstByKey.get(key);
     if (first === undefined) {
       firstByKey.set(key, group);
@@ -167,13 +170,13 @@ export function exportLabels(count: number, filtered: boolean): ExportLabels {
   const n = count.toLocaleString();
   const songs = count === 1 ? 'song' : 'songs';
   if (count === 0) {
-    return { copy: 'Copy all', copyName: 'Copy all repeated songs', csv: 'CSV', csvName: 'Download repeated songs as CSV',
+    return { copy: 'Copy summary', copyName: 'Copy repeated-song summary', csv: 'Download CSV', csvName: 'Download repeated songs as CSV',
       copied: '', downloaded: '' };
   }
   return {
-    copy: `Copy all ${n}`,
-    copyName: `Copy all ${n} ${filtered ? 'matching ' : ''}repeated ${songs}`,
-    csv: `CSV (${n})`,
+    copy: `Copy summary (${n})`,
+    copyName: `Copy summary (${n}) of ${filtered ? 'matching' : 'all'} repeated ${songs}`,
+    csv: `Download CSV (${n})`,
     csvName: `Download CSV (${n}) of ${filtered ? 'matching' : 'all'} repeated songs`,
     copied: filtered ? `Copied ${n} matching ${songs}.` : `Copied all ${n} ${songs}.`,
     downloaded: filtered ? `Downloaded ${n} matching ${songs} as CSV.` : `Downloaded all ${n} ${songs} as CSV.`,
@@ -189,10 +192,23 @@ export function scanOutcome(summary: ResultSummary): ScanOutcome {
   return summary.unidentified === summary.scanned ? 'unchecked' : 'clean';
 }
 
+/** Stable scan rates earn a rough remaining-time estimate; early or nearly complete scans stay quiet. */
+export function scanRemainingText(retrieved: number, total: number | null, elapsedMs: number): string {
+  if (total === null || total <= retrieved || retrieved < 10 || elapsedMs < 3_000) return '';
+  if (retrieved / total < .05) return '';
+  const remainingMs = (total - retrieved) / (retrieved / elapsedMs);
+  if (!Number.isFinite(remainingMs) || remainingMs < 1_000) return '';
+  const seconds = Math.ceil(remainingMs / 1000);
+  if (seconds < 60) return `~${seconds}s left`;
+  const minutes = Math.floor(seconds / 60);
+  const remainder = seconds % 60;
+  return `~${minutes}m${remainder ? ` ${remainder}s` : ''} left`;
+}
+
 export const outcomeTitle: Record<ScanOutcome, string> = {
   empty: 'This playlist is empty',
   unchecked: 'Nothing could be checked',
-  clean: 'No repeated songs',
+  clean: 'No duplicate songs',
   duplicates: 'Scan complete',
 };
 
@@ -212,9 +228,13 @@ export function summaryLine(summary: ResultSummary): string {
       return `${checked}\n${plural(summary.unidentified, 'song')} had no Apple Music ID and ` +
         `${summary.unidentified === 1 ? 'was' : 'were'} skipped.`;
     }
-    case 'duplicates':
-      return `${plural(summary.scanned, 'song')} checked · ${plural(summary.groups, 'repeated song')} · ` +
+    case 'duplicates': {
+      const checked = `${plural(summary.scanned, 'song')} checked · ${plural(summary.groups, 'repeated song')} · ` +
         plural(summary.extraCopies, 'extra copy', 'extra copies');
+      if (summary.unidentified === 0) return checked;
+      return `${checked}\n${plural(summary.unidentified, 'song')} ${summary.unidentified === 1 ? 'was' : 'were'} skipped, ` +
+        'so some repeats may be missing.';
+    }
   }
 }
 
@@ -264,12 +284,32 @@ export function formatDuration(durationMs: number): string {
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
+export function formatScanTime(timestamp: number): string {
+  return new Date(timestamp).toLocaleString([], {
+    year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+  });
+}
+
+/** Freshness-first scan time; the exact date remains available beside it or as a tooltip. */
+export function formatRelativeScanTime(timestamp: number, now = Date.now()): string {
+  const elapsed = now - timestamp;
+  if (!Number.isFinite(elapsed) || elapsed < 0) return formatScanTime(timestamp);
+  if (elapsed < 60_000) return 'just now';
+  const minutes = Math.floor(elapsed / 60_000);
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} hr ago`;
+  return formatScanTime(timestamp);
+}
+
 /** A read-only manual cleanup plan: positions to review in Apple Music, never an action here. */
-export function formatReviewPlan(playlistName: string, groups: readonly DuplicateGroup[]): string {
+export function formatReviewPlan(playlistName: string, groups: readonly DuplicateGroup[], scannedAt: number): string {
   const lines = [
-    `Manual review plan — ${playlistName}`,
+    `Review summary — ${playlistName}`,
+    `Scanned ${formatScanTime(scannedAt)}.`,
     'Exact duplicate copies are the same Apple Music song. The earliest position is the reference copy; keeping it preserves the original playlist order.',
     'This extension is read-only. In Apple Music, review and remove only the later positions you choose.',
+    'Positions are scan-time positions. Removing a song moves every song below it up one position. If you remove copies, use one bottom-up pass: highest position number first, across the whole playlist. If you edit in any other order, scan again before using the remaining positions.',
     '',
   ];
   for (const group of groups) {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { findDuplicates } from '../src/duplicates';
-import { appleMusicId, compareScans, comparisonText, csvFilename, exportLabels, formatDuration, formatGroupText, formatResultsText, formatReviewPlan, lookalikeIdentities, outcomeTitle, positionParts, scanOutcome, splitPositions, summarize, summaryLine, toCsv, visibleGroups } from '../src/results';
+import { appleMusicId, compareScans, comparisonText, csvFilename, exportLabels, formatDuration, formatGroupText, formatRelativeScanTime, formatResultsText, formatReviewPlan, formatScanTime, lookalikeIdentities, outcomeTitle, positionParts, scanOutcome, scanRemainingText, splitPositions, summarize, summaryLine, toCsv, visibleGroups } from '../src/results';
 import type { DuplicateGroup } from '../src/types';
 
 const group = (name: string, artist: string, positions: number[]): DuplicateGroup => ({
@@ -93,8 +93,9 @@ test('filter matches song and artist case-insensitively and trims the query', ()
   assert.equal(visibleGroups(groups, 'missing', 'playlist').length, 0);
 });
 
-test('sorting supports playlist order, copy count, song, and artist modes without mutating the scan', () => {
+test('sorting supports playlist order, bottom-up review, copy count, song, and artist modes without mutating the scan', () => {
   assert.deepEqual(visibleGroups(groups, '', 'playlist').map(g => g.name), ['Zebra', 'Alpha', 'Middle, Song']);
+  assert.deepEqual(visibleGroups(groups, '', 'bottom-up').map(g => g.name), ['Zebra', 'Middle, Song', 'Alpha']);
   assert.deepEqual(visibleGroups(groups, '', 'copies').map(g => g.name), ['Alpha', 'Zebra', 'Middle, Song']);
   assert.deepEqual(visibleGroups(groups, '', 'song').map(g => g.name), ['Alpha', 'Middle, Song', 'Zebra']);
   assert.deepEqual(visibleGroups(groups, '', 'artist').map(g => g.name), ['Middle, Song', 'Zebra', 'Alpha']);
@@ -117,18 +118,19 @@ test('the first position is listed apart from every later one', () => {
   assert.equal(split.later.length, groups[1]!.extraCopies);
 });
 
-test('positions read "#1 first · #101 · #245" and never wrap a line onto a separator', () => {
+test('first occurrence and extra positions are separate, with unbroken separators', () => {
   const parts = positionParts(group('Numb', 'Linkin Park', [1, 101, 245]));
-  assert.equal(parts.first + parts.later, '#1\u00A0first\u00A0· #101\u00A0· #245');
+  assert.equal(parts.first, '#1');
+  assert.equal(parts.later, '#101\u00A0· #245');
   // Every separator is glued to the position before it, so only a space can break a line.
-  assert.doesNotMatch(parts.first + parts.later, / ·/);
-  assert.equal(positionParts(group('Pair', 'A', [1, 2000])).later, ' #2,000');
+  assert.doesNotMatch(parts.later, / ·/);
+  assert.equal(positionParts(group('Pair', 'A', [1, 2000])).later, '#2,000');
 });
 
 test('a long position list is capped and says how many it left out', () => {
   const many = group('Loop', 'A', Array.from({ length: 6000 }, (_, index) => index + 1));
   const parts = positionParts(many, 50);
-  assert.equal(parts.first, '#1\u00A0first\u00A0·');
+  assert.equal(parts.first, '#1');
   assert.equal(parts.later.split('#').length - 1, 49);
   assert.ok(parts.later.endsWith('+5,950\u00A0more'));
   assert.ok(positionParts(many).later.endsWith('#6,000'));
@@ -173,13 +175,14 @@ test('grouping 25,000 same-name songs is linear and keeps every identity', () =>
 
 test('export labels name the filtered count and what they export', () => {
   assert.deepEqual(exportLabels(1200, false), {
-    copy: 'Copy all 1,200', copyName: 'Copy all 1,200 repeated songs',
-    csv: 'CSV (1,200)', csvName: 'Download CSV (1,200) of all repeated songs',
+    copy: 'Copy summary (1,200)', copyName: 'Copy summary (1,200) of all repeated songs',
+    csv: 'Download CSV (1,200)', csvName: 'Download CSV (1,200) of all repeated songs',
     copied: 'Copied all 1,200 songs.', downloaded: 'Downloaded all 1,200 songs as CSV.',
   });
   const filtered = exportLabels(3, true);
-  assert.equal(filtered.copy, 'Copy all 3');
-  assert.equal(filtered.copyName, 'Copy all 3 matching repeated songs');
+  assert.equal(filtered.copy, 'Copy summary (3)');
+  assert.equal(filtered.copyName, 'Copy summary (3) of matching repeated songs');
+  assert.equal(filtered.csv, 'Download CSV (3)');
   assert.equal(filtered.csvName, 'Download CSV (3) of matching repeated songs');
   assert.equal(filtered.copied, 'Copied 3 matching songs.');
   assert.equal(exportLabels(1, true).downloaded, 'Downloaded 1 matching song as CSV.');
@@ -199,7 +202,7 @@ test('single-group copy text carries the song, positions and displayed evidence'
 test('summary counts groups, extra copies, and unidentified songs', () => {
   const summary = summarize(10, groups, 2);
   assert.deepEqual(summary, { scanned: 10, groups: 3, extraCopies: 4, unidentified: 2 });
-  assert.equal(summaryLine(summary), '10 songs checked · 3 repeated songs · 4 extra copies');
+  assert.equal(summaryLine(summary), '10 songs checked · 3 repeated songs · 4 extra copies\n2 songs were skipped, so some repeats may be missing.');
   assert.equal(summaryLine(summarize(1, [group('One', 'A', [1, 2])], 0)), '1 song checked · 1 repeated song · 1 extra copy');
 });
 
@@ -224,7 +227,7 @@ test('songs without Apple Music IDs are not reported as repeat-free', () => {
 test('a clean scan reports the songs checked and how many lacked an ID', () => {
   const clean = summarize(245, [], 0);
   assert.equal(scanOutcome(clean), 'clean');
-  assert.equal(outcomeTitle.clean, 'No repeated songs');
+  assert.equal(outcomeTitle.clean, 'No duplicate songs');
   assert.equal(summaryLine(clean), '245 songs checked · no repeats found');
   assert.equal(summaryLine(summarize(1, [], 0)), '1 song checked · no repeats found');
   assert.equal(summaryLine(summarize(245, [], 1)),
@@ -247,14 +250,27 @@ test('durations and read-only review plans describe reference and later position
   assert.equal(formatDuration(187000), '3:07');
   assert.equal(formatDuration(59000), '0:59');
   const planned = [{ ...group('Alpha', 'Artist C', [2, 3, 4]), albumName: 'Album', durationMs: 187000 }];
-  const plan = formatReviewPlan('My playlist', planned);
-  assert.match(plan, /Manual review plan — My playlist/);
+  const plan = formatReviewPlan('My playlist', planned, new Date('2026-11-08T15:30:00').getTime());
+  assert.match(plan, /Review summary — My playlist/);
+  assert.match(plan, /Scanned /);
   assert.match(plan, /read-only/);
+  assert.match(plan, /scan-time positions/);
+  assert.match(plan, /highest position number first/);
+  assert.match(plan, /scan again before using the remaining positions/);
   assert.match(plan, /Reference: #2/);
   assert.match(plan, /Later copies to review: #3 #4/);
   assert.match(plan, /Apple Music ID: Alpha/);
   assert.match(plan, /Album: Album/);
   assert.match(plan, /Duration: 3:07/);
+});
+
+test('copy text keeps the skipped-song warning when repeats exist', () => {
+  const summary = summarize(245, groups, 1);
+  assert.equal(summaryLine(summary),
+    '245 songs checked · 3 repeated songs · 4 extra copies\n1 song was skipped, so some repeats may be missing.');
+  assert.equal(summaryLine(summarize(245, groups, 3)),
+    '245 songs checked · 3 repeated songs · 4 extra copies\n3 songs were skipped, so some repeats may be missing.');
+  assert.match(formatResultsText('My playlist', groups, summary, ''), /1 song was skipped, so some repeats may be missing\./);
 });
 
 test('copy text includes all positions and scan notes', () => {
@@ -315,4 +331,23 @@ test('CSV filenames cap UTF-8 bytes within the 255-byte filename limit', () => {
   assert.equal(filename, `apple-music-duplicates-${'🎧'.repeat(54)}-2026-11-08.csv`);
   const farFuture = csvFilename('e' + '\u0301'.repeat(108), new Date(8_640_000_000_000_000));
   assert.ok(Buffer.byteLength(farFuture, 'utf8') <= 255, `${Buffer.byteLength(farFuture, 'utf8')} bytes`);
+});
+
+
+test('scanRemainingText waits for a stable rate and then estimates remaining time', () => {
+  assert.equal(scanRemainingText(4, 100, 10_000), '');
+  assert.equal(scanRemainingText(20, 100, 1_000), '');
+  assert.equal(scanRemainingText(20, 100, 4_000), '~16s left');
+  assert.equal(scanRemainingText(100, 100, 10_000), '');
+  assert.equal(scanRemainingText(20, null, 10_000), '');
+  assert.equal(scanRemainingText(200, 1000, 20_000), '~1m 20s left');
+});
+
+test('relative scan time emphasizes freshness and falls back to the exact date', () => {
+  const now = 1_800_000_000_000;
+  assert.equal(formatRelativeScanTime(now - 20_000, now), 'just now');
+  assert.equal(formatRelativeScanTime(now - 5 * 60_000, now), '5 min ago');
+  assert.equal(formatRelativeScanTime(now - 2 * 3_600_000, now), '2 hr ago');
+  const old = now - 2 * 86_400_000;
+  assert.equal(formatRelativeScanTime(old, now), formatScanTime(old));
 });

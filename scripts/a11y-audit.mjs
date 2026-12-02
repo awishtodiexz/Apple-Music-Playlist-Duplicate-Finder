@@ -91,9 +91,9 @@ export function auditAccessibility() {
     }
   }
 
-  // Page chrome must be real landmarks: one banner, one main and one contentinfo, with the
-  // header and footer outside <main> (inside it they lose their landmark roles).
-  for (const [name, selector] of [['banner', 'body > header'], ['main', 'body > main'], ['contentinfo', 'body > footer']]) {
+  // Page chrome must be real landmarks: one banner and one main, with the
+  // header outside <main> (inside it the header loses its landmark role).
+  for (const [name, selector] of [['banner', 'body > header'], ['main', 'body > main']]) {
     const count = document.querySelectorAll(selector).length;
     if (count !== 1) findings.push(`Expected exactly one ${name} landmark (${selector}), found ${count}`);
   }
@@ -162,7 +162,7 @@ export function auditAccessibility() {
     return background;
   };
   const contrastTargets = [...document.querySelectorAll(
-    'h1, h2, p, label, button, select, input, summary, footer, .song, .artist, .counts, .positions, #playlist-name',
+    'h1, h2, h3, p, label, button, select, input, summary, footer, .song, .artist, .copy-count, .positions, #playlist-name',
   )].filter(isVisible);
   let checkedContrast = 0;
   for (const element of contrastTargets) {

@@ -97,6 +97,11 @@ test('schema-inconsistent cached scans are rejected', () => {
     ['position beyond the scanned total', { ...scan, totalTracks: 200 }],
     ['unidentified entries beyond the scanned total', { ...scan, unidentified: 246 }],
     ['duplicate group identities', { ...scan, groups: [group, group] }],
+    ['identity without a namespace', { ...scan, groups: [{ ...group, identity: '1' }] }],
+    ['non-numeric catalog identity', { ...scan, groups: [{ ...group, identity: 'catalog:abc' }] }],
+    ['empty catalog identity', { ...scan, groups: [{ ...group, identity: 'catalog:' }] }],
+    ['library identity without the library prefix', { ...scan, groups: [{ ...group, identity: 'library:abc' }] }],
+    ['library identity with underscore', { ...scan, groups: [{ ...group, identity: 'library:i.a_b' }] }],
     ['overlapping positions across groups', {
       ...scan,
       groups: [group, { identity: 'catalog:2', name: 'Other', artist: 'Artist', positions: [1, 2, 3], copies: 3, extraCopies: 2 }],
@@ -119,9 +124,13 @@ test('schema-inconsistent cached scans are rejected', () => {
 test('a consistent multi-group cache is still accepted', () => {
   writeRawCache({
     ...scan,
-    groups: [group, { identity: 'catalog:2', name: 'Other', artist: 'Artist', positions: [2, 3], copies: 2, extraCopies: 1 }],
+    groups: [
+      group,
+      { identity: 'catalog:2', name: 'Other', artist: 'Artist', positions: [2, 3], copies: 2, extraCopies: 1 },
+      { identity: 'library:i.one', name: 'Library', artist: 'Artist', positions: [4, 5], copies: 2, extraCopies: 1 },
+    ],
   });
-  assert.equal(loadCachedScan('p.fixture')?.groups.length, 2);
+  assert.equal(loadCachedScan('p.fixture')?.groups.length, 3);
 });
 
 test('a cached group with inconsistent copy counts is rejected', () => {

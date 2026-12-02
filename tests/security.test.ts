@@ -19,7 +19,7 @@ Object.defineProperty(globalThis, 'localStorage', {
 });
 
 const group = (name: string, artist = 'Artist', positions = [1, 2]): DuplicateGroup => ({
-  identity: `catalog:${name}`, name, artist, positions,
+  identity: 'catalog:1', name, artist, positions,
   copies: positions.length, extraCopies: positions.length - 1,
 });
 const scan = (overrides: Partial<CachedScan> = {}): CachedScan => ({
