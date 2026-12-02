@@ -350,7 +350,7 @@ popOut.addEventListener('click', async () => {
   try {
     await focusOrOpenWindow();
   } catch {
-    setStatus('Could not open a window', 'Try Open in a window again.');
+    setStatus('Could not open a window', 'Try Open window again.');
   } finally {
     popOut.disabled = false;
     if (refocus && !popOut.hidden) popOut.focus();
@@ -481,7 +481,6 @@ function setResultsFeedback(message: string, tone: FeedbackTone = 'success', sti
   resultsFeedbackText.textContent = message;
   resultsFeedback.dataset.tone = tone;
   resultsFeedback.hidden = message === '';
-  document.body.classList.toggle('feedback-visible', message !== '');
   if (!message || sticky) return;
   feedbackTimer = setTimeout(() => {
     if (resultsFeedbackText.textContent === message) setResultsFeedback('');
@@ -501,6 +500,7 @@ function clearGroups(): void {
   displayed = 0;
   plannedIdentities.clear();
   planBar.hidden = true;
+  document.body.classList.remove('plan-active');
   lookalikes = new Set();
   lookalikePartners = new Map();
   comparisonSection.hidden = true;

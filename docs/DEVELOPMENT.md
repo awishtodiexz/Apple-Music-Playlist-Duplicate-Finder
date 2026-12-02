@@ -24,7 +24,7 @@ Run `npm run build`, then load `dist/` from `chrome://extensions` with **Load un
 | `npm run test:package` | Builds the release ZIP and checks its contents, checksum and reproducibility |
 | `npm run check:security` | Checks permissions, CSP and the built file list, and scans for leaked credentials |
 | `npm run check:docs` | Checks that version numbers agree across files |
-| `npm run check` | Runs all of the above |
+| `npm run check` | Runs `check:docs`, `build`, `test`, `test:browser`, `test:extension`, `test:package` and `check:security` |
 | `npm run benchmark` | CPU timings for reading, matching and CSV at 1k, 10k and 50k tracks |
 | `npm run audit` | `npm audit`, failing at high severity and above |
 

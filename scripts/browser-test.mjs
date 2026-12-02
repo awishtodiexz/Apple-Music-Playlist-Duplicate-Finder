@@ -1162,10 +1162,20 @@ try {
     assert.equal(await popup.locator('#plan-master-label').textContent(), 'Select all (1,200)');
     await popup.locator('#plan-master').click();
     assert.equal(await popup.locator('#plan-count').textContent(), '1,200 songs selected');
+    assert.equal(await popup.evaluate(() => document.body.classList.contains('plan-active')), true);
     assert.equal(await popup.locator('#results-announcer').textContent(), 'Selected all songs.');
     assert.equal(await popup.locator('#plan-master-label').textContent(), 'Deselect all (1,200)');
     await popup.locator('#plan-master').click();
     assert.equal(await popup.locator('#plan-bar').isHidden(), true);
+    assert.equal(await popup.evaluate(() => document.body.classList.contains('plan-active')), false);
+    assert.equal(await popup.locator('#toggle-details').isVisible(), true);
+    assert.equal(await popup.locator('#toggle-details').textContent(), 'Expand all');
+    await popup.locator('#toggle-details').click();
+    assert.equal(await popup.locator('#toggle-details').textContent(), 'Collapse all');
+    assert.equal(await popup.locator('#duplicate-list details.song-details[open]').count(), 50);
+    await popup.locator('#toggle-details').click();
+    assert.equal(await popup.locator('#toggle-details').textContent(), 'Expand all');
+    assert.equal(await popup.locator('#duplicate-list details.song-details[open]').count(), 0);
     // The result and primary action lead; three collapsed song rows still fit in the popup.
     const compact = await popup.evaluate(() => {
       window.scrollTo(0, 0);
@@ -1990,6 +2000,13 @@ try {
   await popup.locator('#clear-results').click();
   await popup.getByRole('heading', { name: 'Results cleared', exact: true }).waitFor();
   assert.equal(await popup.locator('#scan-comparison').isVisible(), false);
+  await scanScenario('fiftyOne');
+  await popup.locator('#plan-master').click();
+  assert.equal(await popup.evaluate(() => document.body.classList.contains('plan-active')), true);
+  await openSettings();
+  await popup.locator('#clear-results').click();
+  await popup.getByRole('heading', { name: 'Results cleared', exact: true }).waitFor();
+  assert.equal(await popup.evaluate(() => document.body.classList.contains('plan-active')), false);
   await scanScenario('fiftyOne');
   for (const width of [380, 300, 240]) {
     await resizePopup(popup, { width, height: 640 });
