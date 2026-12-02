@@ -25,7 +25,7 @@ Apple Music Playlist Duplicate Finder is a read-only Manifest V3 Chrome/Edge ext
 - Match by Apple Music ID, never by title. Entries without a usable ID are skipped and counted.
 - Never show partial results after a failed or cancelled scan.
 - Keep the popup element ids in `src/popup.ts` and `public/popup.html` in sync; `npm run build` fails on drift.
-- The `#scan` primary action keeps its accent after a scan; the browser suite enforces it.
+- After a completed scan, `#scan` becomes a compact secondary Scan again action; the first-scan action keeps its accent.
 - MusicKit fixtures in `tests/fixtures/musickit/` are sanitized. Never add tokens, cookies or emails.
 - Keep every pure source file at or above 90% lines and the suite at or above 85% branches.
 

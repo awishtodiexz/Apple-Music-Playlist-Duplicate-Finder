@@ -1,6 +1,6 @@
 # Security policy
 
-Only the latest release, currently 2.0, receives fixes.
+Only the latest release, currently 2.1, receives fixes.
 
 ## Reporting a vulnerability
 

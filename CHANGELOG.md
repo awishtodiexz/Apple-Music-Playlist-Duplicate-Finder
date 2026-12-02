@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## [2.1](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/releases/tag/v2.1) (2026-12-02)
+
+### Added
+
+- **Bottom-up** sort order and bottom-up removal guidance in copied review summaries so you can remove later copies from the highest playlist position upward without shifting earlier positions.
+- **Expand all** / **Collapse all** toggle for larger result lists, plus a master **Select all** checkbox and row checkboxes for building a review plan.
+- **Open playlist** button in the separate scan window to switch back to and focus the Apple Music tab.
+- Live scan metrics (songs read, percentage, elapsed time, and estimated remaining time), relative scan timestamps (`just now`, `min ago`, `hr ago`) with exact-time tooltips, and a compact **Session log** inside **Settings**.
+- Transient dismissible toast notifications for copy, CSV export, and storage notices.
+
+### Changed
+
+- Streamlined popup layout and results toolbar: compact **Scan again** beside the headline, visible **Sort** control, **Filters** and **Export** popovers, auto-hidden search for small result sets (`/` or `Ctrl/Cmd+F` reveals it), `N extra` copy badges, and **Copy summary** / **Download CSV** labels.
+- Pop-out scan window now expands up to a centered 1,120 px reading layout on wider screens while still reflowing down to 240 px.
+- Summary text now warns when songs without usable Apple Music IDs were skipped even when duplicate songs are present.
+- Consolidated review screenshot capture into `browser-test.mjs` (`AMDF_EVIDENCE_DIR`) and removed the standalone `visual-review.mjs` script.
+
+### Fixed
+
+- Cache validation now requires strict `catalog:<digits>` or `library:i.<id>` identity formats before restoring saved duplicate groups.
+- Pressing `Escape` closes open header panels and returns focus, and `/` search shortcut handling no longer treats checkboxes or buttons as text inputs.
+
 ## [2.0](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/releases/tag/v2.0) (2026-11-30)
 
 ### Added

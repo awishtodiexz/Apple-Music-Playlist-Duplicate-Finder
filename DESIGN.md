@@ -4,11 +4,11 @@ Apple Music Playlist Duplicate Finder is an operate surface: a compact utility p
 
 ## Principles
 
-1. **Evidence before decoration.** The results state the exact Apple Music ID rule once, and deviations from it are marked before asking for attention.
+1. **Evidence before decoration.** Results flag possible versions beside the relevant song. Filters and Settings explain exact-ID matching.
 2. **One continuous session sheet.** Hairlines, aligned columns and measured rhythm replace nested cards and dashboard tiles.
-3. **Small-surface native quality.** The popup is designed for 380px first, then adapts down to 240px in a pop-out instead of stretching into a desktop layout.
+3. **Small-surface native quality.** The toolbar popup is 380px wide. The separate window adapts from 240px to a centered 1,120px reading area.
 4. **Read-only clarity.** Selection only builds a local review plan. Removal always remains in Apple Music.
-5. **Music through color and measure.** Album-color tiles, playlist-position rulers and tabular numerals carry the musical identity.
+5. **Music through color and measure.** Album-color tiles and clear playlist positions help listeners identify and find copies.
 
 ## Color
 
@@ -54,43 +54,29 @@ Dark primary buttons use dark text on the luminous accent for contrast. Never us
 
 ## Typography
 
-The product uses the platform system sans because it is a native-quality browser utility and cannot ship remote fonts under the extension security contract. Monospace is reserved for measurement: playlist positions, counts, scan timestamps and Apple Music IDs.
+System sans is used throughout. Playlist names use 18px type, outcome headings 20px, song titles 14px, and secondary text and controls 12–13px. Reserve 11px for compact metadata. Positions, copy counts, scan telemetry and times use tabular numerals.
 
-- Playlist name: 25px/1.04, weight 800, tight negative tracking.
-- Scan outcome: 35px/.94, weight 800, tight negative tracking.
-- Row song title: 14px/1.25, weight 700.
-- Row artist and body copy: 12px.
-- Functional metadata, badges and controls: 11px minimum.
-- Section labels: 11px uppercase with measured letter spacing.
-- Position data: `ui-monospace`, `Cascadia Mono`, `Consolas`, 11px with tabular numerals.
-
-Text below 11px is not used for functional copy. Long names wrap anywhere; song and artist rows clamp only while collapsed and expand with the row.
+Long names wrap when expanded. Collapsed song titles fit one line at ordinary widths and two in the narrowest pop-out.
 
 ## Layout and spacing
 
-The popup body is fixed at 380px because Chrome toolbar-popup autosizing breaks with viewport-relative sizing. Pop-out windows may shrink to 240px. The shared gutter is 20px, reduced to 16px below 340px.
+Chrome's toolbar popup needs a fixed 380px body for native auto-sizing. The pop-out uses fluid gutters, a 1,120px maximum width and a full-height fluid column. Narrow windows wrap the compact toolbar rather than scrolling sideways.
 
-- Related metadata is tightly grouped; separate scan, review and settings regions are separated generously.
-- Rows are separated by full hairlines rather than cards.
-- The sticky results bar carries only persistent search and review-selection controls. It has horizontal inset, eight-pixel vertical inset and a translucent session-paper background so content does not flush against its edge. Filter, sort and export controls scroll with the sheet instead of enlarging the sticky overlay.
-- The first viewport prioritizes playlist, outcome, scan action, review controls and the first duplicate rows.
-- Expanded rows open into a full-width evidence block: ruler, positions, metadata, copy guidance and actions share the same left edge.
+Thin dividers separate rows. Checkboxes, artwork, song names, copy counts and disclosure cues share a row center. Expanded song facts sit below the row, with the original and additional positions labeled separately. The sticky toolbar leaves enough room for at least three full rows in the first 640px at the toolbar popup width.
 
 ## Components
 
 ### Session header
 
-A slim theme-aware header carries the circular duplicate mark, product name and theme control. It matches the active light or dark surface and stays quieter than the scan outcome below. Below 280px the circular mark steps aside so the wordmark stays on one clean line; the wordmark and theme control always remain.
+The header carries the local extension mark and product name. A compact pop-out icon and Settings sit at the right. Session log lives inside Settings as diagnostics instead of competing with primary navigation. At narrow widths the brand scope label steps aside and the controls can wrap below. Escape closes an open panel and returns focus to its summary.
 
 ### Scan summary
 
-The outcome headline is the largest type on the surface. Scan time uses mono measurement type. Completion, empty and unchecked states use a small circular outcome mark above the headline. Duplicate outcomes omit the mark because the review list is the content.
-
-The summary enters with one short opacity-and-vertical motion (`outcome-in`, 260ms, exponential ease-out). Reduced-motion users receive no meaningful motion.
+The playlist name identifies the working set, with song count and exact-ID matching directly beneath it. The scan outcome names the duplicate count once. Extra copies and songs scanned become compact metric pills, followed by a relative scan time whose tooltip keeps the exact time. A compact Scan again button sits beside the outcome. Filtered results and batches report their own display scope. A current cached scan does not repeat its own summary in a second status card; stale or uncertain cache freshness still appears as a warning.
 
 ### Scan progress
 
-Active scans present a dedicated status card with a static accent dot, tabular progress metrics, and a smooth pill progress bar. The native progress element keeps the accessibility semantics; the accent fill remains visible for determinate scans and moves with the numeric percentage. Do not add border/overflow/background directly to the `progress` element; those properties suppress Chromium's progress-value rendering. Use the progress-bar pseudo-element for the track. While scanning, the inert scan button is hidden and Cancel scan becomes a full-width secondary action. After results appear, Scan again stays full-width and accent-filled while the session log stays collapsed by default unless an error or warning needs attention.
+The scan heading and human phase guidance lead. Count, percent, elapsed time and estimated remaining time form stable tabular telemetry rows around the native progress bar, avoiding orphaned separators and jumping text. Cancel scan is a compact secondary button with a destructive hover treatment. Session log records historical events. Error, cancellation and cache guidance stay in the status panel.
 
 ### Duplicate rows
 
@@ -98,7 +84,7 @@ Each collapsed row contains:
 
 - a generated album-color tile;
 - song and artist;
-- copy count;
+- a pill-shaped copy count, with amber emphasis for three or more copies;
 - possible-version evidence when a same-title deviation exists;
 - expansion chevron.
 
@@ -110,44 +96,42 @@ Apple artwork cannot be shipped or fetched as a remote extension asset under the
 
 Each tile uses a diagonal two-hue field with an orbital ring and centered dot. Hue varies by identity. Do not weaken the CSP or add network access to replace these tiles.
 
-### Position ruler
+### Playlist positions
 
-The position ruler is the signature measurement component. It carries mono endpoint labels, quarter divisions, a tall accent first-copy tick and shorter neutral later-copy ticks. Positions are scaled against the scanned playlist length. Large copy counts are sampled to at most about 64 visible ticks; exact positions remain available as text.
+Expanded rows label the earliest position “First occurrence” and all later positions “Extra copies.” Large lists show the first 50 positions with a control to reveal the rest in a keyboard-scrollable area.
 
 ### Evidence and metadata
 
 Expanded rows expose album, duration, Apple Music ID and match evidence as compact label/value facts. At narrow widths they become stacked label/value rows rather than compressed two-column text. Missing metadata says “Not provided”; the UI never fabricates differences between exact copies. Incomplete identification is warned once beside the scan summary; lower scan notes carry only different caveats such as unverified totals or freshness.
 
-### Reference and later copies
-
-The positions line keeps the first occurrence visibly separate from later copies. One concise note explains that exact copies are identical, the earliest position is the reference copy, and later positions are reviewed manually in Apple Music. Positions are not repeated in separate lanes.
-
 ### Possible versions
 
-Rows that share displayed song and artist but have different Apple Music IDs are marked `Possible version` in amber, with structured same-title/different-ID and album evidence visible without expansion; the album evidence wraps as its own measured line at narrow widths instead of breaking arbitrarily after the separator. The expanded comparison note also names the Apple Music ID that separates the versions. Exact matching is stated once beside the results instead of repeated on every row, so the deviation carries the loud color. Possible-version rows remain separate exact-ID groups and are never merged. Expanded rows can compare the two versions side by side using ID, copy count, album and duration.
+Rows start collapsed so the result list stays reviewable at 380px; an Expand all control appears when more than three rows match. Rows that share displayed song and artist but have different Apple Music IDs are marked `Possible version` in amber, with different-ID and album evidence visible below the song and artist. The expanded comparison note also names the Apple Music ID that separates the versions. The Filters disclosure explains exact matching. Possible-version rows remain separate exact-ID groups and are never merged. Expanded rows can compare the two versions side by side using ID, copy count, album and duration.
 
 ### Review list
 
 Selection creates a local, read-only review list. It never checks off, deletes or reorders Apple Music data.
 
-- `Select visible` applies to the currently filtered result set.
-- Selected rows receive an external blue measurement edge and subtle blue tint, leaving the position-ruler origin unobstructed.
-- Row actions are `Copy details` and `Select` / `Selected`, spanning the row cleanly.
-- The selection bar is a plain control row, not a nested tinted box: the count is blue mono measurement text, followed by standard Copy selected, CSV and Clear controls.
-- Copy selected text explains that the extension is read-only and manual removal happens only in Apple Music. It carries the Apple Music ID plus album and duration evidence when available.
+- A tri-state master checkbox selects every matching song, including rows not drawn yet. Its label names whether the scope is all or matching.
+- Every collapsed row carries an explicit checkbox with an expanded hit target for the local review plan.
+- Selected rows receive a subtle blue tint and a checked checkbox.
+- Expanded row actions are anchored by `Copy details`; selection stays in the row checkbox instead of duplicating a second control.
+- After selection, a floating action bar displays the count and offers Copy summary and Download CSV. Clicking the master checkbox again clears the visible scope.
+- Review summary text explains that the extension is read-only and manual removal happens only in Apple Music. It carries the scan time, guidance for using scan-time positions, the Apple Music ID, and album and duration evidence when available.
 - Bulk selection does not re-render the list, so expanded rows stay open.
 
 ### Filtering and export
 
-Search is immediate and debounced only for keystroke bursts. Filters include minimum copies and match type. Sort supports playlist order, copy count, song and artist. Copy and CSV export always describe their filtered scope. Copy text carries the Apple Music ID beside positions; CSV appends Apple Music ID, album and duration columns after the original position columns.
+Search is immediate and debounced only for keystroke bursts. It is hidden by default when fewer than six duplicate songs are present, and `/` or Ctrl/Cmd+F reveals it. Search and sort stay visible in the toolbar. A compact Filters button opens an overlay for match type and minimum copies; a separate Export button opens copy and CSV actions. Sort supports playlist order, bottom-up review, copy count, song and artist. Copy and CSV export always describe their filtered scope. Copy text carries the Apple Music ID beside positions; CSV appends Apple Music ID, album and duration columns after the original position columns.
 
 ## States
 
 Required states are designed as part of the same session sheet:
 
 - connecting and scanning;
+- a ready state that explains exact-ID matching, positions and read-only safety instead of repeating the scan button;
 - determinate and indeterminate progress;
-- scan failure led by a large Scan failed outcome, safe error code and then recovery action;
+- scan failure with a concise outcome, safe error code and recovery action;
 - empty playlist;
 - clean scan;
 - unchecked scan;
@@ -158,7 +142,7 @@ Required states are designed as part of the same session sheet:
 - large batched result lists;
 - selected review-list rows;
 - light, dark and forced-colors modes;
-- popup and narrow pop-out widths.
+- toolbar popup, intermediate pop-out and maximized widths.
 
 ## Accessibility contract
 
