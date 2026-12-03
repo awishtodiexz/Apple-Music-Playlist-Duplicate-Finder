@@ -72,6 +72,16 @@ test('the first available album, duration and artwork color enrich the group', (
   assert.equal(result.groups[0]?.artworkColor, '#b48a33');
 });
 
+test('a later copy with real title or artist replaces unknown fallback placeholders', () => {
+  const input: Track[] = [
+    { position: 1, name: 'Unknown song', artist: 'Unknown artist', catalogId: '1', libraryId: null },
+    { position: 2, name: 'Numb', artist: 'Linkin Park', catalogId: '1', libraryId: null },
+  ];
+  const result = findDuplicates(input);
+  assert.equal(result.groups[0]?.name, 'Numb');
+  assert.equal(result.groups[0]?.artist, 'Linkin Park');
+});
+
 test('same library song matches when only one occurrence has a catalog ID', () => {
   for (const ids of [['123', null], [null, '123']]) {
     const input = tracks(ids);

@@ -37,6 +37,8 @@ export function findDuplicates(tracks: readonly Track[]): DuplicateResult {
       else group.positions = [group.positions, track.position];
       group.copies++;
       group.extraCopies++;
+      if (group.name === 'Unknown song' && track.name !== 'Unknown song') group.name = track.name;
+      if (group.artist === 'Unknown artist' && track.artist !== 'Unknown artist') group.artist = track.artist;
       if (group.albumName == null && track.albumName != null) group.albumName = track.albumName;
       if (group.durationMs == null && track.durationMs != null) group.durationMs = track.durationMs;
       if (group.artworkColor == null && track.artworkColor != null) group.artworkColor = track.artworkColor;

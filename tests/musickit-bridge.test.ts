@@ -715,3 +715,14 @@ test('whitespace-padded oversized text falls back instead of returning blank spa
   assert.equal(reply.tracks[0]?.artist, 'Unknown artist');
   assert.equal(reply.tracks[0]?.albumName, undefined);
 });
+
+test('empty wrapper headers do not hide Retry-After on a nested payload', async () => {
+  setup(() => {
+    throw {
+      status: 429,
+      response: { headers: new Headers() },
+      data: { headers: { 'Retry-After': '12' } },
+    };
+  });
+  assert.deepEqual(await musicKitBridge(request), { ok: false, code: 'RATE_LIMIT', retryAfterMs: 12_000 });
+});
