@@ -193,7 +193,7 @@ export async function readPlaylist(
         finished = true;
         break;
       }
-      if (total !== null && tracks.length === total) { finished = true; break; }
+      if (total === null ? page.endOfPages === true : tracks.length === total) { finished = true; break; }
       continuationExpected = false;
       // Probe after short/full pages with no continuation or known terminal total.
     }

@@ -6,7 +6,7 @@ The extension is a Manifest V3 popup written in TypeScript with plain HTML and C
 
 When you open the popup on a playlist, it reads the playlist ID from the tab's URL. It then uses the `scripting` API to run a small, self-contained function in the page, which calls the MusicKit instance Apple Music has already set up. That function makes read-only requests and sends back only the track fields the extension needs, never tokens or cookies.
 
-Tracks are fetched 100 at a time, one page after another. The reader checks that the pages line up: offsets are contiguous, continuation links point at the same playlist, and the total matches when Apple provides one. The playlist's name, modification date and version hash are checked again at the end. If anything doesn't add up, the scan fails rather than showing results that might be incomplete.
+The bridge requests up to 100 tracks per page. Public catalog playlists use the catalog endpoint, and library playlists require a signed-in session. The reader checks contiguous offsets, continuation links and any total Apple supplies. A catalog page without a total or continuation can end the scan. The library reader probes for an empty page when the response gives neither. A continuation followed by an empty page fails validation. The reader checks the playlist's name, modification date, version hash and any available total again at the end.
 
 Network errors, timeouts, rate limits and 5xx responses are retried twice with backoff, honoring `Retry-After` up to 60 seconds. Other errors are not retried.
 

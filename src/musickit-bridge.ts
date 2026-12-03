@@ -277,7 +277,7 @@ export async function musicKitBridge(request: BridgeRequest): Promise<BridgeRepl
     }
     if (guardFailure) fail(guardFailure);
     const { instance, api, read, useMusic } = ready ?? fail('MUSICKIT_UNAVAILABLE');
-    if (instance.isAuthorized === false) fail('AUTH');
+    if (playlist.kind === 'library' && instance.isAuthorized === false) fail('AUTH');
     checkPlayerStorefront();
 
     // The visible route is authoritative. Only fall back to the player's
@@ -475,6 +475,7 @@ export async function musicKitBridge(request: BridgeRequest): Promise<BridgeRepl
         nextOffset !== request.offset + tracks.length) fail('INCOMPLETE');
     }
     const page: TrackPage = { tracks, total, nextOffset };
+    if (playlist.kind === 'catalog' && tracks.length > 0 && total === null && nextOffset === null) page.endOfPages = true;
     assertActive();
     return { ok: true, data: page };
     } finally {
