@@ -6,7 +6,7 @@ import { detectPlaylist } from './playlist-url';
 import { appleMusicId, compareScans, comparisonText, csvFilename, exportLabels, formatDuration, formatRelativeScanTime, formatReviewPlan, formatGroupText, formatResultsText, formatScanTime, lookalikeIdentities, lookalikeKey, outcomeTitle, positionParts, scanOutcome, scanRemainingText, songLabel, sortGroups, summarize, summaryLine, toCsv, visibleGroups, type SortMode } from './results';
 import { cacheFreshness, clearCachedScan, consumeScanRequest, loadCachedScan, loadScanWindowPreference, loadThemePreference, saveCachedScan, saveScanWindowPreference, saveThemePreference, scanRequestKeyForTab, scanWindowKey, storedScanRequest, themeKey, writeScanRequest, type CachedScan, type CacheFreshness, type ScanCacheRef, type ScanRequest } from './storage';
 import { nextTheme, themeLabel, type ThemePreference } from './theme';
-import type { DuplicateGroup, PlaylistInfo, PlaylistRef } from './types';
+import type { DuplicateGroup, PlaylistRef } from './types';
 
 function element<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -114,12 +114,6 @@ interface CompletedScan {
 }
 let lastCompleted: CompletedScan | null = null;
 let source: PlaylistSource | null = null;
-// Fetched while connecting; reused once so the first scan skips a round trip.
-// A popped-out window can stay open while the playlist is edited, so an old
-// copy is not a valid "before" snapshot: past this age the scan refetches it.
-let pendingInfo: PlaylistInfo | null = null;
-let pendingInfoAt = 0;
-const pendingInfoMaxAgeMs = 30_000;
 let currentPlaylist: PlaylistRef | null = null;
 let resolvedStorefront: string | null = null;
 let connectedTabId: number | null = null;
@@ -1433,7 +1427,6 @@ async function initialize(): Promise<void> {
   source = null;
   currentPlaylist = null;
   resolvedStorefront = null;
-  pendingInfo = null;
   scan.disabled = true;
   updateScanLabel();
   showPlaylistName('Detecting playlist…');
@@ -1489,8 +1482,6 @@ async function initialize(): Promise<void> {
     showPlaylistMeta(info.total);
     // Fail here rather than on a scan that could only fail the same way.
     if (info.total !== null && info.total > scanLimits.maxTracks) throw new ScanError('LIMIT');
-    pendingInfo = info;
-    pendingInfoAt = Date.now();
     source = candidate;
     currentPlaylist = playlist;
     resolvedStorefront = playlist.kind === 'catalog' ? info.storefront ?? null : null;
@@ -1952,10 +1943,7 @@ async function startScan(): Promise<void> {
   updatePopOut();
   const runScan = async (): Promise<void> => {
     failure = null;
-    const age = Date.now() - pendingInfoAt;
     const regionlessCatalog = playlist.kind === 'catalog' && playlist.storefront === null;
-    const baselineInfo = !regionlessCatalog && pendingInfo && age >= 0 && age <= pendingInfoMaxAgeMs ? pendingInfo : undefined;
-    pendingInfo = null;
     const controller = new AbortController();
     scanController = controller;
     cancel.hidden = false;
@@ -2012,7 +2000,7 @@ async function startScan(): Promise<void> {
         scanRemaining.textContent = progressText.remaining;
         const spokenMetrics = [progressText.count, progressText.percent, progressText.elapsed, progressText.remaining].filter(Boolean).join(' · ');
         setStatus(progressText.title, progressText.detail, { phase: event.phase, announceExtra: spokenMetrics });
-      }, { signal: controller.signal, ...(baselineInfo ? { info: baselineInfo } : {}) });
+      }, { signal: controller.signal });
       const duplicates = findDuplicates(result.tracks);
       currentPlaylistName = result.info.name;
       showPlaylistName(result.info.name, result.info.name);

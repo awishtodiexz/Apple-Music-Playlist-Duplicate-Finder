@@ -40,11 +40,6 @@ interface ScanOptions {
   maxTracks?: number;
   maxPages?: number;
   maxMetadataChars?: number;
-  /**
-   * Metadata already fetched by the popup while connecting. It is used as the
-   * change-detection baseline so a scan does not repeat the same round trip.
-   */
-  info?: PlaylistInfo;
 }
 
 /** Preserve every occurrence. Failures, deadlines and cancellation never return partial results. */
@@ -141,7 +136,7 @@ export async function readPlaylist(
   }
   try {
     source.beginScan?.();
-    const info = options.info ?? await readWithRetry(() => source.metadata(controller.signal));
+    const info = await readWithRetry(() => source.metadata(controller.signal));
     total = verifiedTotal(info.total);
     let metadataChars = 0;
     const progress = (phase: 'reading' | 'validating'): void => {
