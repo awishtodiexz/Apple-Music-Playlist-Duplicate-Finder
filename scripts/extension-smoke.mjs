@@ -208,8 +208,7 @@ try {
     assert.deepEqual(await popup.evaluate(() => [...document.querySelectorAll('img')].map(image => ({
       source: image.getAttribute('src'), local: image.src.startsWith(chrome.runtime.getURL('')), alt: image.getAttribute('alt'),
     }))), [{ source: 'icon-32.png', local: true, alt: '' }], 'the only raster image is the local header brand mark');
-    // Connect metadata (reused as the scan baseline) + 3 track pages + validation metadata.
-    assert.equal((await apple.evaluate(() => window.requests)).length, 5);
+    assert.equal((await apple.evaluate(() => window.requests)).length, 6);
     assert.deepEqual(await popup.evaluate(() => chrome.runtime.getManifest().permissions), ['activeTab', 'scripting']);
     assert.equal(await popup.evaluate(() => chrome.runtime.getManifest().version), version);
     const audit = await popup.evaluate(auditAccessibility);

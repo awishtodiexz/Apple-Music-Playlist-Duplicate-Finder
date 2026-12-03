@@ -303,8 +303,7 @@ try {
       await popup.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
       assert.equal(await popup.evaluate(() => window.__badge), '1');
       const paths = await apple.evaluate(() => window.requests);
-      // Connect metadata (reused as the baseline) + 3 track pages + validation metadata.
-      assert.equal(paths.length, 5);
+      assert.equal(paths.length, 6);
       assert.ok(paths.every(path => /^\/v1\/me\/library\/playlists\/p\.fixture(?:\/tracks\?|$)/.test(path)));
       await captureEvidence(popup, 'popup-results.png', { fullPage: true });
       const audit = await assertAccessible(popup, `${apiMode} results state`);
@@ -320,7 +319,7 @@ try {
     await openSongRows();
     assert.equal(plain(await popup.locator('.positions').textContent()), 'First occurrence #1 Extra copies #101 · #245');
     const catalogPaths = await apple.evaluate(() => window.requests);
-    assert.equal(catalogPaths.length, 5);
+    assert.equal(catalogPaths.length, 6);
     assert.ok(catalogPaths.every(path => /^\/v1\/catalog\/us\/playlists\/pl\.fixture(?:\/tracks\?|$)/.test(path)));
     await open('navigateStorefront', '/us/playlist/fixture/pl.fixture');
     await scan();
@@ -815,12 +814,9 @@ try {
     assert.equal(await popup.evaluate(() => window.__badgeTabId), 1);
     assert.equal(await popup.evaluate(() => window.__badgeColorTabId), 1);
 
-    // A long-open window must not use connect-time metadata as the scan baseline:
-    // an edit made before Scan is not a change during the scan.
     await open('duplicates');
     await popup.waitForFunction(() => !document.querySelector('#scan').disabled);
     await apple.evaluate(() => { window.scenario = 'edited'; window.requests = []; });
-    await popup.evaluate(() => { const real = Date.now; Date.now = () => real() + 120_000; });
     await scan();
     assert.equal(await popup.locator('#status-title').textContent(), 'Scan complete');
     // Fresh baseline metadata + 3 track pages + validation metadata.
@@ -897,7 +893,7 @@ try {
       }
     }
     await apple.evaluate(() => { window.scenario = 'duplicates'; });
-    console.log(`PASS (${apiMode}): per-tab badge, fresh scan baseline after a long-open window, previous results and filters kept during rescan, Scan/Cancel focus handoff, row and results-control focus kept through a rescan`);
+    console.log(`PASS (${apiMode}): per-tab badge, edit before scan accepted, previous results and filters kept during rescan, Scan/Cancel focus handoff, row and results-control focus kept through a rescan`);
 
     for (const [scenario, title, detail] of [
       ['empty', 'This playlist is empty', /^There are no songs to check\.\nScanned /],
