@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { findDuplicates } from '../src/duplicates';
-import { appleMusicId, compareScans, comparisonText, csvFilename, exportLabels, formatDuration, formatGroupText, formatRelativeScanTime, formatResultsText, formatReviewPlan, formatScanTime, lookalikeIdentities, outcomeTitle, positionParts, scanOutcome, scanRemainingText, splitPositions, summarize, summaryLine, toCsv, visibleGroups } from '../src/results';
+import { appleMusicId, compareScans, comparisonText, csvFilename, exportLabels, formatDuration, formatGroupText, formatRelativeScanTime, formatResultsText, formatReviewPlan, formatScanTime, lookalikeIdentities, outcomeTitle, positionParts, scanOutcome, scanRemainingText, sortGroups, splitPositions, summarize, summaryLine, toCsv, visibleGroups } from '../src/results';
 import type { DuplicateGroup } from '../src/types';
 
 const group = (name: string, artist: string, positions: number[]): DuplicateGroup => ({
@@ -32,7 +32,8 @@ test('rescan comparison tracks exact identities even when counts balance or posi
 test('comparison describes fewer repeats, no repeats, and increasing duplicates', () => {
   const before = [group('A', 'Artist', [1, 3, 8])];
   const partial = compareScans(before, [group('A', 'Artist', [1, 3])]);
-  assert.match(comparisonText(partial), /1 fewer extra copy · 1 extra copy now/);
+  assert.match(comparisonText(partial), /1 fewer extra copy · 1 extra copy now\.\nSame repeated songs as before\.$/);
+  assert.match(comparisonText(compareScans(before, [])), /\n1 song no longer repeated\.$/);
   assert.equal(partial.resolved.length, 0);
   assert.match(comparisonText(compareScans(before, [])), /2 fewer extra copies · 0 extra copies now/);
   assert.match(comparisonText(compareScans([], before)), /2 more extra copies/);
@@ -86,11 +87,20 @@ test('ambiguous library-to-catalog transitions leave both sides unmatched', () =
   assert.deepEqual(comparison.added, conflicting);
 });
 
-test('filter matches song and artist case-insensitively and trims the query', () => {
+test('filter matches song, artist, album and Apple Music ID case-insensitively and trims the query', () => {
   assert.deepEqual(visibleGroups(groups, '  alpha ', 'playlist').map(g => g.name), ['Alpha']);
   assert.deepEqual(visibleGroups(groups, 'artist a', 'playlist').map(g => g.name), ['Middle, Song']);
   assert.equal(visibleGroups(groups, '', 'playlist').length, 3);
   assert.equal(visibleGroups(groups, 'missing', 'playlist').length, 0);
+  const enriched: DuplicateGroup[] = [
+    { ...group('Numb', 'Linkin Park', [1, 2]), identity: 'catalog:987654', albumName: 'Meteora' },
+    { ...group('Other', 'Band', [3, 4]), identity: 'library:i.XYZ99' },
+  ];
+  assert.deepEqual(visibleGroups(enriched, 'meteora', 'playlist').map(g => g.name), ['Numb']);
+  assert.deepEqual(visibleGroups(enriched, '987654', 'playlist').map(g => g.name), ['Numb']);
+  assert.deepEqual(visibleGroups(enriched, 'i.xyz99', 'playlist').map(g => g.name), ['Other']);
+  assert.deepEqual(sortGroups(groups, 'bottom-up').map(g => g.name), ['Zebra', 'Middle, Song', 'Alpha']);
+  assert.deepEqual(groups.map(g => g.name), ['Zebra', 'Alpha', 'Middle, Song']);
 });
 
 test('sorting supports playlist order, bottom-up review, copy count, song, and artist modes without mutating the scan', () => {
@@ -249,6 +259,8 @@ test('a scan with repeats reports the title and plural counts', () => {
 test('durations and read-only review plans describe reference and later positions', () => {
   assert.equal(formatDuration(187000), '3:07');
   assert.equal(formatDuration(59000), '0:59');
+  assert.equal(formatDuration(3_600_000), '1:00:00');
+  assert.equal(formatDuration(3_903_000), '1:05:03');
   const planned = [{ ...group('Alpha', 'Artist C', [2, 3, 4]), albumName: 'Album', durationMs: 187000 }];
   const plan = formatReviewPlan('My playlist', planned, new Date('2026-11-08T15:30:00').getTime());
   assert.match(plan, /Review summary — My playlist/);

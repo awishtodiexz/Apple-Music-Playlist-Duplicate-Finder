@@ -31,6 +31,7 @@
             </div>
             <label id="scan-window-option" class="check-option" for="scan-window"><input id="scan-window" type="checkbox" checked> Scan in a separate window</label>
             <button id="clear-results" class="secondary" type="button" hidden>Clear results</button>
+            <div class="settings-divider" role="separator"></div>
             <p class="settings-note">Read-only · Removal stays in Apple Music</p>
             <p class="settings-note version-note">Version <span id="version" class="version"></span></p>
             <details id="scan-details" class="nested-details" hidden>
@@ -95,7 +96,7 @@
             <div class="toolbar-row tools-row">
               <div id="search-shell" class="search-field">
                 <label class="visually-hidden" for="results-search">Search duplicate songs</label>
-                <input id="results-search" type="search" placeholder="Song or artist" autocomplete="off" spellcheck="false">
+                <input id="results-search" type="search" placeholder="Song, artist, album, or ID" autocomplete="off" spellcheck="false">
               </div>
               <label class="visually-hidden" for="results-sort">Sort duplicate songs</label>
               <select id="results-sort">
@@ -105,7 +106,7 @@
                 <option value="song">Song A–Z</option>
                 <option value="artist">Artist A–Z</option>
               </select>
-              <button id="results-tools-toggle" class="secondary tools-toggle" type="button" aria-expanded="false" aria-controls="results-options" aria-label="Filter controls" title="Filters"><span class="filter-label">Filters</span><span class="summary-cue" aria-hidden="true"></span></button>
+              <button id="results-tools-toggle" class="secondary tools-toggle" type="button" aria-expanded="false" aria-controls="results-options" aria-label="Filter controls" title="Filters"><span class="filter-label">Filters</span><span id="filter-badge" class="filter-badge measure" hidden></span><span class="summary-cue" aria-hidden="true"></span></button>
               <button id="export-toggle" class="secondary tools-toggle" type="button" aria-expanded="false" aria-controls="export-options">Export<span class="summary-cue" aria-hidden="true"></span></button>
             </div>
             <div class="review-tools">
@@ -130,7 +131,10 @@
                 <option value="potential">Possible versions</option>
               </select>
             </div>
-            <p class="filter-note">Possible versions are separate Apple Music IDs and are never merged.</p>
+            <div class="filter-footer">
+              <p class="filter-note">Possible versions are separate Apple Music IDs and are never merged.</p>
+              <button id="clear-filters" class="link-button" type="button" hidden>Reset</button>
+            </div>
           </div>
           <div id="export-options" hidden>
             <button id="copy-results" class="secondary" type="button" aria-label="Copy duplicate song summary">Copy summary</button>
@@ -139,8 +143,11 @@
         </div>
         <div id="plan-bar" hidden>
           <span id="plan-count"></span>
-          <button id="copy-plan" class="secondary" type="button">Copy summary</button>
-          <button id="download-plan" class="secondary" type="button">Download CSV</button>
+          <div class="plan-actions">
+            <button id="copy-plan" class="secondary" type="button" aria-label="Copy summary of selected songs">Copy</button>
+            <button id="download-plan" class="secondary" type="button" aria-label="Download CSV of selected songs">Download CSV</button>
+            <button id="clear-plan" class="link-button" type="button">Clear</button>
+          </div>
         </div>
         <p id="results-scope" hidden></p>
         <div id="results-feedback" role="status" hidden><span id="results-feedback-text"></span><button id="dismiss-feedback" type="button" aria-label="Dismiss notification"><svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button></div>

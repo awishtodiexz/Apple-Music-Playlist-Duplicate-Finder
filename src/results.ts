@@ -18,6 +18,14 @@ export function summarize(scanned: number, groups: readonly DuplicateGroup[], un
   };
 }
 
+// Shared collator: String#localeCompare resolves collation per comparison, which
+// adds major overhead across O(n log n) comparisons on large duplicate lists.
+const textCollator = new Intl.Collator();
+
+export function sortGroups(groups: readonly DuplicateGroup[], mode: SortMode): DuplicateGroup[] {
+  return sortInPlace([...groups], mode);
+}
+
 function sortInPlace(groups: DuplicateGroup[], mode: SortMode): DuplicateGroup[] {
   switch (mode) {
     case 'bottom-up': {
@@ -29,10 +37,10 @@ function sortInPlace(groups: DuplicateGroup[], mode: SortMode): DuplicateGroup[]
       groups.sort((a, b) => b.copies - a.copies || a.positions[0]! - b.positions[0]!);
       break;
     case 'song':
-      groups.sort((a, b) => a.name.localeCompare(b.name) || a.artist.localeCompare(b.artist));
+      groups.sort((a, b) => textCollator.compare(a.name, b.name) || textCollator.compare(a.artist, b.artist));
       break;
     case 'artist':
-      groups.sort((a, b) => a.artist.localeCompare(b.artist) || a.name.localeCompare(b.name));
+      groups.sort((a, b) => textCollator.compare(a.artist, b.artist) || textCollator.compare(a.name, b.name));
       break;
     case 'playlist':
       break;
@@ -45,7 +53,9 @@ export function visibleGroups(groups: readonly DuplicateGroup[], query: string, 
   const needle = query.trim().toLowerCase();
   const copiesRequired = Number.isFinite(minCopies) && minCopies > 2 ? minCopies : null;
   const visible = groups.filter(group => (copiesRequired === null || group.copies >= copiesRequired) &&
-    (!needle || group.name.toLowerCase().includes(needle) || group.artist.toLowerCase().includes(needle)));
+    (!needle || group.name.toLowerCase().includes(needle) || group.artist.toLowerCase().includes(needle) ||
+      (group.albumName != null && group.albumName.toLowerCase().includes(needle)) ||
+      appleMusicId(group).toLowerCase().includes(needle)));
   return sortInPlace(visible, mode);
 }
 
@@ -96,8 +106,12 @@ export function comparisonText(comparison: ReturnType<typeof compareScans>): str
   const { extraDelta, remaining, resolved, added } = comparison;
   const change = extraDelta === 0 ? 'Extra-copy count unchanged' :
     `${Math.abs(extraDelta).toLocaleString()} ${extraDelta < 0 ? 'fewer' : 'more'} ${Math.abs(extraDelta) === 1 ? 'extra copy' : 'extra copies'}`;
+  const songChanges = [
+    resolved.length > 0 ? `${plural(resolved.length, 'song')} no longer repeated` : '',
+    added.length > 0 ? plural(added.length, 'new repeated song') : '',
+  ].filter(Boolean);
   return `${change} · ${plural(remaining, 'extra copy', 'extra copies')} now.\n` +
-    `${plural(resolved.length, 'song')} no longer repeated · ${plural(added.length, 'new repeated song')}.`;
+    (songChanges.length > 0 ? `${songChanges.join(' · ')}.` : 'Same repeated songs as before.');
 }
 
 // One formatter: toLocaleString builds a new one per call, which dominates drawing 1,200 rows.
@@ -279,8 +293,10 @@ export function formatGroupText(group: DuplicateGroup): string {
 
 export function formatDuration(durationMs: number): string {
   const totalSeconds = Math.round(durationMs / 1000);
-  const minutes = Math.floor(totalSeconds / 60);
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = totalSeconds % 60;
+  if (hours > 0) return `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 

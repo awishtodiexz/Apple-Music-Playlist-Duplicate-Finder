@@ -3,7 +3,7 @@ import { findDuplicates } from './duplicates';
 import { connectFailure, errorCode, errorMessage, errorRecovery, recoveryLabel, ScanError, type Recovery } from './errors';
 import { readPlaylist, scanLimits, type PlaylistSource, type ScanProgress } from './playlist-reader';
 import { detectPlaylist } from './playlist-url';
-import { appleMusicId, compareScans, comparisonText, csvFilename, exportLabels, formatDuration, formatRelativeScanTime, formatReviewPlan, formatGroupText, formatResultsText, formatScanTime, lookalikeIdentities, lookalikeKey, outcomeTitle, positionParts, scanOutcome, scanRemainingText, songLabel, splitPositions, summarize, summaryLine, toCsv, visibleGroups, type SortMode } from './results';
+import { appleMusicId, compareScans, comparisonText, csvFilename, exportLabels, formatDuration, formatRelativeScanTime, formatReviewPlan, formatGroupText, formatResultsText, formatScanTime, lookalikeIdentities, lookalikeKey, outcomeTitle, positionParts, scanOutcome, scanRemainingText, songLabel, sortGroups, splitPositions, summarize, summaryLine, toCsv, visibleGroups, type SortMode } from './results';
 import { cacheFreshness, clearCachedScan, consumeScanRequest, loadCachedScan, loadScanWindowPreference, loadThemePreference, saveCachedScan, saveScanWindowPreference, saveThemePreference, scanRequestKeyForTab, scanWindowKey, storedScanRequest, themeKey, writeScanRequest, type CachedScan, type CacheFreshness, type ScanCacheRef, type ScanRequest } from './storage';
 import { nextTheme, themeLabel, type ThemePreference } from './theme';
 import type { DuplicateGroup, PlaylistInfo, PlaylistRef } from './types';
@@ -41,7 +41,9 @@ const resultsScope = element('results-scope');
 const resultsToolbar = element('results-toolbar');
 const searchShell = element('search-shell');
 const resultsToolsToggle = element<HTMLButtonElement>('results-tools-toggle');
+const filterBadge = element('filter-badge');
 const resultsOptions = element('results-options');
+const clearFilters = element<HTMLButtonElement>('clear-filters');
 const resultsSearch = element<HTMLInputElement>('results-search');
 const resultsSort = element<HTMLSelectElement>('results-sort');
 const resultsMin = element<HTMLSelectElement>('results-min');
@@ -57,6 +59,7 @@ const planBar = element('plan-bar');
 const planCount = element('plan-count');
 const copyPlan = element<HTMLButtonElement>('copy-plan');
 const downloadPlan = element<HTMLButtonElement>('download-plan');
+const clearPlan = element<HTMLButtonElement>('clear-plan');
 const clearResults = element<HTMLButtonElement>('clear-results');
 const resetFilters = element<HTMLButtonElement>('reset-filters');
 const popOut = element<HTMLButtonElement>('pop-out');
@@ -134,9 +137,12 @@ let visible: DuplicateGroup[] = [];
 let searchRevealed = false;
 let displayed = 0;
 let expandAllRows = false;
+let bulkToggling = false;
 // Rows whose name and artist another row shares; computed once per scan, not per render.
 let lookalikes = new Set<string>();
-let lookalikePartners = new Map<string, DuplicateGroup>();
+let lookalikeGroups = new Map<string, DuplicateGroup[]>();
+const maxComparedVersions = 6;
+let snapshotTimeEl: HTMLSpanElement | null = null;
 const plannedIdentities = new Set<string>();
 let scanController: AbortController | null = null;
 // Latest reading progress, for the scan window's title. Cleared with the scan.
@@ -473,11 +479,13 @@ function announceStatus(key: string, repeatable: boolean, text: string): void {
 
 type FeedbackTone = 'success' | 'error' | 'neutral';
 let feedbackTimer: ReturnType<typeof setTimeout> | undefined;
+let feedbackSticky = false;
 
 /** Copy and export confirmations are transient toast notifications, never stale inline list text. */
 function setResultsFeedback(message: string, tone: FeedbackTone = 'success', sticky = false): void {
   clearTimeout(feedbackTimer);
   feedbackTimer = undefined;
+  feedbackSticky = Boolean(message) && sticky;
   resultsFeedbackText.textContent = message;
   resultsFeedback.dataset.tone = tone;
   resultsFeedback.hidden = message === '';
@@ -502,9 +510,10 @@ function clearGroups(): void {
   planBar.hidden = true;
   document.body.classList.remove('plan-active');
   lookalikes = new Set();
-  lookalikePartners = new Map();
+  lookalikeGroups = new Map();
   comparisonSection.hidden = true;
   scanSummary.hidden = true;
+  snapshotTimeEl = null;
   snapshotNote.textContent = '';
   scanDetails.open = false;
   setResultsOptions(false);
@@ -525,6 +534,7 @@ function clearGroups(): void {
   resultsMin.value = '2';
   resultsKind.value = 'all';
   resultsSort.value = 'playlist';
+  updateFilterIndicator();
   scanMetrics.hidden = true;
   scanCount.textContent = '';
   scanPercent.textContent = '';
@@ -634,24 +644,30 @@ function buildGroupDetails(group: DuplicateGroup, detail: HTMLDetailsElement): v
   facts.append(albumFact, idFact, durationFact);
   detail.append(facts);
   if (lookalikes.has(group.identity)) {
-    const related = lookalikePartners.get(group.identity);
-    if (related) {
+    const siblings = (lookalikeGroups.get(lookalikeKey(group)) ?? []).filter(other => other.identity !== group.identity);
+    if (siblings.length > 0) {
       const versions = document.createElement('div');
       versions.className = 'version-compare';
       const heading = document.createElement('h3');
-      heading.textContent = 'Possible versions side by side';
+      heading.textContent = siblings.length === 1 ? 'Possible versions side by side' :
+        `Possible versions side by side (${number(siblings.length + 1)} total)`;
       const grid = document.createElement('div');
       grid.className = 'version-grid';
-      for (const [label, versionGroup] of [['This version', group], ['Other version', related]] as const) {
+      const compared: Array<[string, DuplicateGroup]> = [['This version', group],
+        ...siblings.slice(0, maxComparedVersions - 1).map((other, idx): [string, DuplicateGroup] =>
+          [siblings.length === 1 ? 'Other version' : `Other version ${idx + 1}`, other])];
+      for (const [label, versionGroup] of compared) {
         const cell = document.createElement('div');
         cell.className = 'version-cell';
+        if (versionGroup === group) cell.dataset.current = 'true';
         const strong = document.createElement('b');
         strong.textContent = label;
         const id = document.createElement('span');
         id.className = 'measure';
         id.textContent = `ID ${appleMusicId(versionGroup)}`;
         const copies = document.createElement('span');
-        copies.textContent = `${number(versionGroup.copies)} copies`;
+        copies.className = 'measure';
+        copies.textContent = `First #${number(versionGroup.positions[0] ?? 0)} · ${number(versionGroup.copies)} copies`;
         const album = document.createElement('span');
         if (versionGroup.albumName) album.dir = 'auto';
         album.textContent = versionGroup.albumName || 'Album not provided';
@@ -662,6 +678,13 @@ function buildGroupDetails(group: DuplicateGroup, detail: HTMLDetailsElement): v
         grid.append(cell);
       }
       versions.append(heading, grid);
+      const omitted = siblings.length - (maxComparedVersions - 1);
+      if (omitted > 0) {
+        const more = document.createElement('p');
+        more.className = 'version-more';
+        more.textContent = `+${number(omitted)} more ${omitted === 1 ? 'version' : 'versions'} with this title`;
+        versions.append(more);
+      }
       detail.append(versions);
     }
     const note = document.createElement('p');
@@ -796,7 +819,7 @@ list.addEventListener('toggle', event => {
   if (event.target instanceof HTMLDetailsElement && event.target.open && event.target.classList.contains('song-details')) {
     prepareGroupDetails(event.target);
   }
-  updateDetailsToggle();
+  if (!bulkToggling) updateDetailsToggle();
 }, true);
 
 function renderedSongDetails(): HTMLDetailsElement[] {
@@ -808,6 +831,7 @@ function updateDetailsToggle(): void {
   toggleDetails.hidden = visible.length <= 3;
   toggleDetails.disabled = rows.length === 0;
   const closed = rows.some(row => !row.open);
+  expandAllRows = rows.length > 0 && !closed;
   toggleDetails.textContent = closed ? 'Expand all' : 'Collapse all';
   toggleDetails.setAttribute('aria-expanded', String(!closed));
 }
@@ -816,9 +840,14 @@ toggleDetails.addEventListener('click', () => {
   const rows = renderedSongDetails();
   const open = rows.some(row => !row.open);
   expandAllRows = open;
-  for (const row of rows) {
-    if (open) prepareGroupDetails(row);
-    row.open = open;
+  bulkToggling = true;
+  try {
+    for (const row of rows) {
+      if (open) prepareGroupDetails(row);
+      row.open = open;
+    }
+  } finally {
+    bulkToggling = false;
   }
   updateDetailsToggle();
 });
@@ -826,8 +855,10 @@ toggleDetails.addEventListener('click', () => {
 list.addEventListener('click', event => {
   if (!(event.target instanceof Element)) return;
   const summary = event.target.closest('summary');
-  if (summary?.parentElement instanceof HTMLDetailsElement && summary.parentElement.classList.contains('song-details') &&
-    !summary.parentElement.open) prepareGroupDetails(summary.parentElement);
+  if (summary?.parentElement instanceof HTMLDetailsElement && summary.parentElement.classList.contains('song-details')) {
+    if (!feedbackSticky && resultsFeedback.dataset.tone === 'neutral') setResultsFeedback('');
+    if (!summary.parentElement.open) prepareGroupDetails(summary.parentElement);
+  }
   const button = event.target.closest('button');
   if (!(button instanceof HTMLButtonElement)) return;
   const item = button.closest('li');
@@ -870,11 +901,22 @@ list.addEventListener('change', event => {
   if (!group) return;
   if (event.target.checked) plannedIdentities.add(group.identity);
   else plannedIdentities.delete(group.identity);
-  updatePlanUI();
+  item.dataset.planned = String(event.target.checked);
+  updatePlanUI(false);
   setResultsFeedback('');
   const name = group.artist.trim() ? `${group.name} by ${group.artist}` : group.name;
   resultsAnnouncer.textContent = endSentence(event.target.checked ? `Selected ${name}` : `Deselected ${name}`);
 });
+
+function updateFilterIndicator(): void {
+  const minCopies = Number(resultsMin.value) || 2;
+  const active = (minCopies > 2 ? 1 : 0) + (resultsKind.value !== 'all' ? 1 : 0);
+  filterBadge.hidden = active === 0;
+  filterBadge.textContent = active > 0 ? String(active) : '';
+  resultsToolsToggle.dataset.active = String(active > 0);
+  resultsToolsToggle.setAttribute('aria-label', active > 0 ? `Filter controls (${active} active)` : 'Filter controls');
+  clearFilters.hidden = active === 0;
+}
 
 function updateResultsTitle(): void {
   const query = resultsSearch.value.trim();
@@ -890,6 +932,7 @@ function updateResultsTitle(): void {
   }
   resultsScope.hidden = !scope;
   resultsScope.textContent = scope;
+  updateFilterIndicator();
 }
 
 /** The scope Copy and CSV export: every song matching the filters, not just the rows drawn. */
@@ -902,19 +945,19 @@ function updateExportLabels(): void {
 }
 
 function plannedGroups(): DuplicateGroup[] {
-  return allGroups().filter(group => plannedIdentities.has(group.identity));
+  const mode = (resultsSort.value as SortMode) || 'playlist';
+  return sortGroups(allGroups().filter(group => plannedIdentities.has(group.identity)), mode);
 }
 
-function updatePlanUI(): void {
-  if (plannedIdentities.size > 0) {
-    const valid = new Set(allGroups().map(group => group.identity));
-    for (const identity of [...plannedIdentities]) if (!valid.has(identity)) plannedIdentities.delete(identity);
-  }
+function updatePlanUI(syncRows = false): void {
   const selectedCount = plannedIdentities.size;
   planBar.hidden = selectedCount === 0;
   document.body.classList.toggle('plan-active', selectedCount > 0);
   planCount.textContent = selectedCount ? `${number(selectedCount)} ${selectedCount === 1 ? 'song' : 'songs'} selected` : '';
-  const visibleSelected = visible.filter(group => plannedIdentities.has(group.identity)).length;
+  let visibleSelected = 0;
+  if (selectedCount > 0) {
+    for (const group of visible) if (plannedIdentities.has(group.identity)) visibleSelected++;
+  }
   const allMatchingPlanned = visible.length > 0 && visibleSelected === visible.length;
   const someMatchingPlanned = visibleSelected > 0;
   const filtered = visible.length < allGroups().length;
@@ -929,13 +972,16 @@ function updatePlanUI(): void {
   planMaster.setAttribute('aria-label', allMatchingPlanned ? `Deselect ${scope} duplicate songs` :
     someMatchingPlanned ? `${number(visibleSelected)} of ${number(visible.length)} visible duplicate songs selected` :
       `Select ${scope} duplicate songs`);
-  for (const item of Array.from(list.querySelectorAll('li'))) {
-    const group = rowGroups.get(item);
+  if (!syncRows) return;
+  for (const child of Array.from(list.children)) {
+    if (!(child instanceof HTMLLIElement)) continue;
+    const group = rowGroups.get(child);
     if (!group) continue;
     const planned = plannedIdentities.has(group.identity);
-    item.dataset.planned = String(planned);
-    const checkbox = item.querySelector('.plan-checkbox');
-    if (checkbox instanceof HTMLInputElement) checkbox.checked = planned;
+    const nextState = String(planned);
+    if (child.dataset.planned !== nextState) child.dataset.planned = nextState;
+    const checkbox = child.firstElementChild?.firstElementChild;
+    if (checkbox instanceof HTMLInputElement && checkbox.checked !== planned) checkbox.checked = planned;
   }
 }
 
@@ -969,6 +1015,9 @@ function updateSearchVisibility(): void {
 }
 
 function revealSearch(): void {
+  setResultsOptions(false);
+  setExportOptions(false);
+  settings.open = false;
   if (searchShell.hidden) {
     searchRevealed = true;
     updateSearchVisibility();
@@ -980,14 +1029,27 @@ function revealSearch(): void {
 function setResultsOptions(open: boolean): void {
   resultsOptions.hidden = !open;
   resultsToolsToggle.setAttribute('aria-expanded', String(open));
-  if (open) setExportOptions(false);
+  if (open) {
+    setExportOptions(false);
+    settings.open = false;
+  }
 }
 
 function setExportOptions(open: boolean): void {
   exportOptions.hidden = !open;
   exportToggle.setAttribute('aria-expanded', String(open));
-  if (open) setResultsOptions(false);
+  if (open) {
+    setResultsOptions(false);
+    settings.open = false;
+  }
 }
+
+settings.addEventListener('toggle', () => {
+  if (settings.open) {
+    setResultsOptions(false);
+    setExportOptions(false);
+  }
+});
 
 resultsToolsToggle.addEventListener('click', () => {
   setResultsOptions(resultsOptions.hidden);
@@ -1086,27 +1148,24 @@ function applyCompleted(completed: CompletedScan): void {
   const listFocused = list.contains(document.activeElement);
   const resultsFocused = results.contains(document.activeElement);
   lastCompleted = completed;
+  if (plannedIdentities.size > 0) {
+    const valid = new Set(completed.groups.map(group => group.identity));
+    for (const identity of [...plannedIdentities]) if (!valid.has(identity)) plannedIdentities.delete(identity);
+  }
   currentPlaylistName = completed.playlistName;
   notes.textContent = completed.notes;
   notes.hidden = !completed.notes;
   lookalikes = lookalikeIdentities(completed.groups);
-  const versionsByTitle = new Map<string, DuplicateGroup[]>();
+  lookalikeGroups = new Map();
   for (const group of completed.groups) {
     if (!lookalikes.has(group.identity)) continue;
     const key = lookalikeKey(group);
-    let versions = versionsByTitle.get(key);
+    let versions = lookalikeGroups.get(key);
     if (!versions) {
       versions = [];
-      versionsByTitle.set(key, versions);
+      lookalikeGroups.set(key, versions);
     }
-    if (versions.length < 2) versions.push(group);
-  }
-  lookalikePartners = new Map();
-  for (const group of completed.groups) {
-    if (!lookalikes.has(group.identity)) continue;
-    const versions = versionsByTitle.get(lookalikeKey(group));
-    const partner = versions?.find(other => other.identity !== group.identity);
-    if (partner) lookalikePartners.set(group.identity, partner);
+    versions.push(group);
   }
   const comparison = completed.comparison;
   comparisonSection.hidden = comparison === null;
@@ -1172,6 +1231,7 @@ function renderSummary(): void {
   scannedAt.className = 'measure';
   scannedAt.textContent = formatRelativeScanTime(completed.scannedAt);
   scannedAt.title = formatScanTime(completed.scannedAt);
+  snapshotTimeEl = scannedAt;
   snapshotNote.replaceChildren('Scanned ', scannedAt);
   // The note stays visible whenever the skip was partial (the browser suite pins it for
   // repeats); the "may be missing" hedge is only false when nothing could be checked.
@@ -1180,6 +1240,15 @@ function renderSummary(): void {
   updateScanLabel();
   syncDocumentTitle();
 }
+
+function refreshSnapshotTime(): void {
+  if (!lastCompleted || !snapshotTimeEl) return;
+  const next = formatRelativeScanTime(lastCompleted.scannedAt);
+  if (snapshotTimeEl.textContent !== next) snapshotTimeEl.textContent = next;
+}
+setInterval(refreshSnapshotTime, 30_000);
+window.addEventListener('focus', refreshSnapshotTime);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshSnapshotTime(); });
 
 /** Caveats the summary line does not already state. */
 function scanNotesText(countVerified: boolean, modificationChecked: boolean): string {
@@ -1230,6 +1299,12 @@ function lastCompletedNotice(completed: CompletedScan): string {
 /** The summary and date of the scan on screen, when the title already says it is the last scan. */
 function lastScanDetail(completed: CompletedScan): string {
   return `${summaryLine(summarize(completed.totalTracks, completed.groups, completed.unidentified))}\nScanned ${formatScanTime(completed.scannedAt)}.`;
+}
+
+/** A freshness warning sits under the scan summary, so it names only the scan time and the advice. */
+function cachedScanDetail(completed: CompletedScan, freshness: CacheFreshness): string {
+  return freshness === 'current' ? `${lastScanDetail(completed)} ${refreshAdvice[freshness]}` :
+    `Scanned ${formatScanTime(completed.scannedAt)}. ${refreshAdvice[freshness]}`;
 }
 
 const refreshAdvice: Record<CacheFreshness, string> = {
@@ -1315,6 +1390,9 @@ function syncControlsHeight(): void {
   document.documentElement.style.setProperty('--controls-height', `${resultsControls.offsetHeight}px`);
 }
 new ResizeObserver(syncControlsHeight).observe(resultsControls);
+new ResizeObserver(() => {
+  document.documentElement.style.setProperty('--plan-bar-height', `${planBar.offsetHeight}px`);
+}).observe(planBar);
 
 let refocusScanAfterConnect = false;
 /** Give focus back to the scan button, or to the status when a failure left no button to press. */
@@ -1412,10 +1490,10 @@ async function initialize(): Promise<void> {
     if (cached && lastCompleted) {
       logSessionEvent('Previous scan restored', `Scanned ${formatScanTime(cached.scannedAt)}.`);
       const freshness = cacheFreshness(cached, info);
-      setStatus('Showing last scan', `${lastScanDetail(lastCompleted)} ${refreshAdvice[freshness]}`, { cacheFreshness: freshness });
+      setStatus('Showing last scan', cachedScanDetail(lastCompleted, freshness), { cacheFreshness: freshness });
     } else if (restoreUncached) {
       const freshness = cacheFreshness(previousCompleted, info);
-      setStatus('Showing last scan', `${lastScanDetail(previousCompleted)} ${refreshAdvice[freshness]}`, { cacheFreshness: freshness });
+      setStatus('Showing last scan', cachedScanDetail(previousCompleted, freshness), { cacheFreshness: freshness });
     } else {
       // No cache, or the user cleared it while this connection was in flight:
       // neither case may claim to be showing a cached scan.
@@ -1590,13 +1668,23 @@ resetFilters.addEventListener('click', () => {
   resultsSearch.value = '';
   resultsMin.value = '2';
   resultsKind.value = 'all';
+  expandAllRows = false;
   renderResultsNow();
   if (!searchShell.hidden) resultsSearch.focus();
   else resultsTitle.focus();
   setResultsFeedback('Search and filters cleared.');
 });
 
-// "/" is the common search shortcut; Escape clears the query before the popup closes.
+clearFilters.addEventListener('click', () => {
+  resultsMin.value = '2';
+  resultsKind.value = 'all';
+  expandAllRows = false;
+  renderResultsNow();
+  resultsMin.focus();
+  setResultsFeedback('Filters cleared.');
+});
+
+// "/" is the common search shortcut; Escape closes open popovers or clears the query before the popup closes.
 // Ctrl/Cmd+F means "find in this list" here: the browser's own find-in-page bar
 // cannot search a virtualized list and is useless inside an extension popup.
 document.addEventListener('keydown', event => {
@@ -1608,51 +1696,71 @@ document.addEventListener('keydown', event => {
   }
   if (event.ctrlKey || event.metaKey) return;
   const target = event.target as HTMLElement | null;
-  const sessionPanel = target?.closest<HTMLDetailsElement>('.session-tools details[open]');
-  if (event.key === 'Escape' && sessionPanel) {
-    event.preventDefault();
-    sessionPanel.open = false;
-    sessionPanel.querySelector('summary')?.focus();
-    return;
+  if (event.key === 'Escape') {
+    if (!resultsOptions.hidden) {
+      event.preventDefault();
+      setResultsOptions(false);
+      resultsToolsToggle.focus();
+      return;
+    }
+    if (!exportOptions.hidden) {
+      event.preventDefault();
+      setExportOptions(false);
+      exportToggle.focus();
+      return;
+    }
+    if (settings.open) {
+      event.preventDefault();
+      settings.open = false;
+      settings.querySelector<HTMLElement>(':scope > summary')?.focus();
+      return;
+    }
+    if (target === resultsSearch) {
+      if (resultsSearch.value) {
+        event.preventDefault();
+        resultsSearch.value = '';
+        renderResultsNow();
+        setResultsFeedback('');
+      } else {
+        // Blurring would drop focus onto the body; the heading keeps keyboard users in the results.
+        resultsTitle.focus();
+      }
+      return;
+    }
   }
   const typing = !!target && ((target instanceof HTMLInputElement && !['checkbox', 'radio', 'button'].includes(target.type)) ||
     target.tagName === 'SELECT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
   if (event.key === '/' && !typing && !results.hidden) {
     event.preventDefault();
     revealSearch();
-    return;
-  }
-  if (event.key === 'Escape' && target === resultsSearch) {
-    if (resultsSearch.value) {
-      event.preventDefault();
-      resultsSearch.value = '';
-      renderResultsNow();
-      setResultsFeedback('');
-    } else {
-      // Blurring would drop focus onto the body; the heading keeps keyboard users in the results.
-      resultsTitle.focus();
-    }
   }
 });
 
 document.addEventListener('pointerdown', event => {
   if (!(event.target instanceof Node)) return;
-  for (const panel of [settings, scanDetails]) {
-    if (!panel.contains(event.target)) panel.open = false;
-  }
+  if (!settings.contains(event.target)) settings.open = false;
   if (!resultsOptions.contains(event.target) && !resultsToolsToggle.contains(event.target)) setResultsOptions(false);
   if (!exportOptions.contains(event.target) && !exportToggle.contains(event.target)) setExportOptions(false);
 });
 
-planMaster.addEventListener('click', event => {
-  event.preventDefault();
+planMaster.addEventListener('change', () => {
   const unselect = visible.length > 0 && visible.every(group => plannedIdentities.has(group.identity));
   for (const group of visible) unselect ? plannedIdentities.delete(group.identity) : plannedIdentities.add(group.identity);
-  updatePlanUI();
+  updatePlanUI(true);
   setResultsFeedback('');
   const filtered = visible.length < allGroups().length;
   const scope = filtered ? 'matching songs' : 'songs';
   resultsAnnouncer.textContent = unselect ? `Deselected all ${scope}.` : `Selected all ${scope}.`;
+});
+
+clearPlan.addEventListener('click', () => {
+  if (plannedIdentities.size === 0) return;
+  plannedIdentities.clear();
+  updatePlanUI(true);
+  setResultsFeedback('');
+  resultsAnnouncer.textContent = 'Selection cleared.';
+  if (!planMaster.disabled) planMaster.focus();
+  else resultsTitle.focus();
 });
 
 copyPlan.addEventListener('click', async () => {
@@ -1839,6 +1947,10 @@ async function startScan(): Promise<void> {
     scanPercent.textContent = '';
     scanElapsed.textContent = '<1s elapsed';
     scanRemaining.textContent = '';
+    const scanStartedAt = Date.now();
+    const elapsedTicker = setInterval(() => {
+      if (scanController === controller) scanElapsed.textContent = elapsedText(Date.now() - scanStartedAt);
+    }, 1_000);
     logSessionEvent('Scan started');
     setStatus('Scanning playlist…', `Connecting to Apple Music…${keepNote}`, { phase: 'reading' });
     if (focusCancel) cancel.focus();
@@ -1970,6 +2082,7 @@ async function startScan(): Promise<void> {
         resolvedStorefront = null;
       }
     } finally {
+      clearInterval(elapsedTicker);
       // Hiding the focused Cancel button would drop keyboard focus onto the body.
       const restoreFocus = cancelHadFocus || document.activeElement === cancel || document.activeElement === scan;
       busy = false;

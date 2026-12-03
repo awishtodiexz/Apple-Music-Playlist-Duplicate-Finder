@@ -136,7 +136,7 @@ test('MusicKit scans do not report a repeat as resolved or new when catalog meta
   const catalog = await scan([first, librarySong, third]);
   assert.deepEqual([library[0]?.identity, catalog[0]?.identity], ['library:i.fixture-1', 'catalog:1001']);
   for (const [previous, current] of [[library, catalog], [catalog, library]] as const) {
-    assert.match(comparisonText(compareScans(previous, current)), /0 songs no longer repeated · 0 new repeated songs/);
+    assert.match(comparisonText(compareScans(previous, current)), /Same repeated songs as before\./);
   }
 });
 
