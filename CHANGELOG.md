@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+## [2.3](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/releases/tag/v2.3) (2026-12-03)
+
+### Added
+
+- Copied review plans include one playlist-wide list of later positions, highest first.
+
+### Fixed
+
+- **Select all** and **Export** use the latest search query while results refresh.
+- Failed or cancelled rescans keep open song details and keyboard focus.
+- If the toolbar cannot hand off a scan to an open window, it shows how to start the scan there.
+- The selection bar and copy confirmation leave room for keyboard focus in short, narrow scan windows.
+- Public playlist scans stop at Apple Music's final page even when Apple supplies no track total, and work while signed out.
+
+### Changed
+
+- The results header uses a compact summary line, and the Filters menu makes clear which options include possible versions.
+- **Expand all** updates the list controls together, reducing repeated work on large result sets.
+
 ## [2.2](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/releases/tag/v2.2) (2026-12-03)
 
 ### Added
