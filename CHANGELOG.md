@@ -2,6 +2,38 @@
 
 ## [Unreleased]
 
+## [2.2](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/releases/tag/v2.2) (2026-12-03)
+
+### Added
+
+- **Filters** shows a badge with the number of active filters, and a **Reset** link clears them.
+- The selection bar has a **Clear** action that empties the whole selection, including songs hidden by search or filters.
+- Search also matches album names and Apple Music IDs.
+- Expanded rows compare up to six possible versions of a song side by side, each with where it first appears.
+
+### Changed
+
+- The selection bar fits on one line in the toolbar popup.
+- The scan time shares a line with the result counts, so songs start higher in the popup.
+- "Scanned just now" and the elapsed scan time keep updating while the popup is open.
+- Selected songs are copied and exported in the current sort order.
+- The "playlist changed" warning no longer repeats the counts shown above it.
+- The rescan comparison leaves out zero counts and says "Same repeated songs as before" when nothing changed.
+- In narrow windows, song titles get the full row width, the outcome heading no longer wraps onto three lines, and long sort labels end in "…" instead of being cut off.
+- In wide windows, expanded song details keep a readable width.
+- The "Since your last scan" box uses a plain border instead of a side bar.
+- Only one of **Settings**, **Filters** and **Export** is open at a time, and `Escape` closes whichever one is open.
+- README screenshots show the current popup.
+
+### Fixed
+
+- The **Select all** checkbox shows the correct checked, unchecked or mixed state. It could look unchecked while every song was selected.
+- The selection bar no longer covers **Show more songs** at the bottom of long lists, and notifications no longer cover the selection count.
+- **Expand all** / **Collapse all** no longer refreshes once per row and stays correct when rows are opened one at a time.
+- A placeholder song or artist name is replaced by the real name from a later copy of the same song.
+- Apple Music's rate-limit wait time is read even when an empty header block comes first in the response.
+- Durations over an hour show as `h:mm:ss`.
+
 ## [2.1](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/releases/tag/v2.1) (2026-12-02)
 
 ### Added
