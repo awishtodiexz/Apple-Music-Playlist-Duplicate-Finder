@@ -72,7 +72,7 @@ The header carries the local extension mark and product name. A compact pop-out 
 
 ### Scan summary
 
-The playlist name identifies the working set, with song count and exact-ID matching directly beneath it. The scan outcome names the duplicate count once. Extra copies and songs scanned become compact metric pills, followed by a relative scan time whose tooltip keeps the exact time. A compact Scan again button sits beside the outcome. Filtered results and batches report their own display scope. A current cached scan does not repeat its own summary in a second status card; stale or uncertain cache freshness still appears as a warning.
+The playlist name identifies the working set, with song count and exact-ID matching directly beneath it. The scan outcome names the duplicate count once. Extra copies and songs scanned become compact metric pills, followed by a relative scan time whose tooltip keeps the exact time. The relative scan time shares the metric line when it fits. A compact Scan again button sits beside the outcome and drops below it in narrow windows. Filtered results and batches report their own display scope. A current cached scan does not repeat its own summary in a second status card; stale or uncertain cache freshness still appears as a warning.
 
 ### Scan progress
 
@@ -116,7 +116,7 @@ Selection creates a local, read-only review list. It never checks off, deletes o
 - Every collapsed row carries an explicit checkbox with an expanded hit target for the local review plan.
 - Selected rows receive a subtle blue tint and a checked checkbox.
 - Expanded row actions are anchored by `Copy details`; selection stays in the row checkbox instead of duplicating a second control.
-- After selection, a floating action bar displays the count and offers Copy summary and Download CSV. Clicking the master checkbox again clears the visible scope.
+- After selection, a one-line floating action bar displays the count and offers Copy, Download CSV and Clear. Clear empties the whole selection, including songs hidden by search or filters; clicking the master checkbox again clears only the visible scope. Page padding and toasts follow the bar's measured height so it never covers the last row or a notification.
 - Review summary text explains that the extension is read-only and manual removal happens only in Apple Music. It carries the scan time, guidance for using scan-time positions, the Apple Music ID, and album and duration evidence when available.
 - Bulk selection does not re-render the list, so expanded rows stay open.
 
