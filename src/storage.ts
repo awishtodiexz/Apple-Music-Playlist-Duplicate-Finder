@@ -265,15 +265,16 @@ export interface ScanRequest {
   storefront?: string;
 }
 
-/** Never throws; a missing or full storage simply drops the request. */
-export function writeScanRequest(tabId: number, playlistId?: string, storefront?: string): void {
+export function writeScanRequest(tabId: number, playlistId?: string, storefront?: string): string | null {
   const store = storage();
-  if (!store) return;
+  if (!store) return null;
   const validStorefront = storefront !== undefined && /^[a-z]{2}$/.test(storefront) && playlistId?.startsWith('pl.') ? storefront : undefined;
   try {
-    store.setItem(scanRequestKeyForTab(tabId), JSON.stringify({ tab: tabId, at: Date.now(),
-      ...(playlistId ? { playlist: playlistId } : {}), ...(validStorefront ? { storefront: validStorefront } : {}) }));
-  } catch { /* ignore */ }
+    const raw = JSON.stringify({ tab: tabId, at: Date.now(),
+      ...(playlistId ? { playlist: playlistId } : {}), ...(validStorefront ? { storefront: validStorefront } : {}) });
+    store.setItem(scanRequestKeyForTab(tabId), raw);
+    return raw;
+  } catch { return null; }
 }
 
 /** Validates an untrusted stored payload: right shape, plausible tab id and playlist, and fresh. */

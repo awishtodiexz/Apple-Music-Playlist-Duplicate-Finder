@@ -1,4 +1,4 @@
-Apple Music Playlist Duplicate Finder v2.2
+Apple Music Playlist Duplicate Finder v2.3
 Requires Chrome or Edge 111 or newer.
 
 INSTALL
@@ -7,7 +7,7 @@ INSTALL
 3. Click Load unpacked and select this folder.
 
 USE
-1. Open a playlist on https://music.apple.com while signed in.
+1. Open a playlist on https://music.apple.com. Sign in to scan a playlist in your library.
 2. Click the extension icon and press Scan for duplicates.
 3. Keep the separate scan window open until the scan finishes. You can click back into Apple Music while it runs.
 4. Read the list of repeated songs and their playlist positions. Remove any copies yourself in Apple Music; the extension never changes your playlist.

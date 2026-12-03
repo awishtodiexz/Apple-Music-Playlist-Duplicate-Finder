@@ -42,6 +42,7 @@ export interface TrackPage {
   tracks: Track[];
   total: number | null;
   nextOffset: number | null;
+  endOfPages?: true;
 }
 
 export type BridgeRequest = { playlist: PlaylistRef; requestId?: string; expectedPlayerStorefront?: string } & (

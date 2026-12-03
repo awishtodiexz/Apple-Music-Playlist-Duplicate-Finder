@@ -255,7 +255,7 @@ try {
       assert.equal(await popup.evaluate(() => document.querySelector('#scan-details').contains(document.querySelector('#status'))), false);
       assert.match(await popup.locator('#session-log').textContent(), /Scan completed/);
       await openOptions();
-      assert.match(await popup.locator('.filter-note').textContent(), /never merged/);
+      assert.match(await popup.locator('.filter-note').textContent(), /Each Apple Music ID has its own row/);
       await popup.locator('#results-tools-toggle').click();
       assert.equal(await popup.locator('.plan-checkbox').first().isVisible(), true);
       assert.equal(await popup.locator('#summary-title').textContent(), '1 duplicate song');
@@ -314,7 +314,7 @@ try {
 
     // Catalog playlists use the catalog endpoint. A same-ID route change to a
     // different storefront is a different visible playlist and must be rejected.
-    await open('duplicates', '/us/playlist/fixture/pl.fixture');
+    await open('publicCatalog', '/us/playlist/fixture/pl.fixture');
     await scan();
     assert.equal(await popup.locator('#status-title').textContent(), 'Scan complete');
     await openSongRows();
@@ -328,7 +328,7 @@ try {
     assert.match(await popup.locator('#status-detail').textContent(), /playlist or tab changed/);
     assert.equal(await popup.locator('#status-code').textContent(), 'Error code: PAGE_CHANGED');
     assert.equal(await popup.locator('#results').isVisible(), false);
-    console.log(`PASS (${apiMode}): catalog playlist endpoint and same-ID regional route change rejection`);
+    console.log(`PASS (${apiMode}): signed-out public catalog scan and same-ID regional route change rejection`);
 
     await open('duplicates', '/playlist/fixture/pl.fixture');
     await scan();
@@ -491,7 +491,7 @@ try {
     await popup.locator('#plan-master').click();
     assert.equal(await popup.locator('#plan-count').textContent(), '1 song selected');
     await popup.evaluate(() => { window.__copiedResults = null; });
-    await popup.getByRole('button', { name: 'Copy summary of selected songs', exact: true }).click();
+    await popup.getByRole('button', { name: 'Copy plan for selected songs', exact: true }).click();
     await popup.waitForFunction(() => Boolean(window.__copiedResults));
     assert.match(await popup.evaluate(() => window.__copiedResults), /Review summary —/);
     // The copy toast stacks above the selection bar instead of covering its count.
@@ -868,7 +868,7 @@ try {
     await fillSearch(popup, '');
     for (const [scenario, target, focused] of [
       ['duplicates', '#duplicate-list summary', 'results-title'],
-      ['network', '#duplicate-list summary', 'results-title'],
+      ['network', '#duplicate-list summary', ''],
       ['distinct', '#duplicate-list summary', 'summary-title'],
       ['empty', '#duplicate-list summary', 'summary-title'],
       ['duplicates', '#results-search', 'results-search'],
@@ -885,8 +885,16 @@ try {
       await popup.waitForFunction(() => document.activeElement?.id === 'cancel');
       await apple.evaluate(next => { window.scenario = next; window.fixtureDelay = 25; }, scenario);
       await popup.locator(target).first().focus();
+      if (scenario === 'network') {
+        await popup.locator(target).first().press('Enter');
+        assert.equal(await popup.locator('.song-details[open]').count(), 1);
+      }
       await popup.waitForFunction(() => !document.querySelector('#scan').disabled);
       assert.equal(await popup.evaluate(() => document.activeElement?.id), focused, `${scenario} rescan focus from ${target}`);
+      if (scenario === 'network') {
+        assert.equal(await popup.locator('.song-details[open]').count(), 1, 'a failed scan preserves open song details');
+        assert.equal(await popup.locator(target).first().evaluate(row => row === document.activeElement), true);
+      }
     }
     await apple.evaluate(() => { window.scenario = 'duplicates'; });
     console.log(`PASS (${apiMode}): per-tab badge, fresh scan baseline after a long-open window, previous results and filters kept during rescan, Scan/Cancel focus handoff, row and results-control focus kept through a rescan`);
@@ -1306,6 +1314,30 @@ try {
     assert.equal(await popup.locator('#show-more').isVisible(), false);
     assert.equal(await popup.evaluate(() => [...document.querySelectorAll('#duplicate-list li')].indexOf(document.activeElement)), 100,
       'focus moves to the first newly shown row');
+    const bulkDetails = await popup.evaluate(async () => {
+      const list = document.querySelector('#duplicate-list');
+      const query = list.querySelectorAll;
+      let rowQueries = 0;
+      list.querySelectorAll = function (selector) {
+        if (selector === 'details.song-details') rowQueries++;
+        return query.call(this, selector);
+      };
+      try {
+        const toggle = document.querySelector('#toggle-details');
+        toggle.click();
+        await new Promise(resolve => list.lastElementChild.querySelector('details').addEventListener('toggle', resolve, { once: true }));
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const opened = query.call(list, 'details[open]').length;
+        const expandQueries = rowQueries;
+        toggle.click();
+        return { opened, expandQueries };
+      } finally {
+        delete list.querySelectorAll;
+      }
+    });
+    console.log(`Bulk details (${apiMode}): ${bulkDetails.opened} open rows, ${bulkDetails.expandQueries} full row queries`);
+    assert.equal(bulkDetails.opened, 1200);
+    assert.ok(bulkDetails.expandQueries <= 8, 'bulk details must coalesce row queries across toggle events');
     await popup.locator('.song-details').last().locator('summary').click();
     assert.equal(plain(await popup.locator('.positions').last().textContent()), 'First occurrence #1,200 Extra copy #2,400');
     assert.equal(await popup.locator('#results-feedback').textContent(), '', 'the reveal toast dismisses itself after the long render');
@@ -2089,6 +2121,18 @@ try {
   await popup.goto(popupUrl);
   await popup.waitForFunction(() => !document.querySelector('#scan').disabled);
   const createsBefore = await popup.evaluate(() => Number(localStorage.getItem('amdf:test:createCount')) || 0);
+  await popup.evaluate(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'amdf:scan-request:v1:1') throw new DOMException('Storage full', 'QuotaExceededError');
+      return setItem.call(this, key, value);
+    };
+  });
+  await popup.locator('#scan').click();
+  await popup.getByRole('heading', { name: 'Could not send the scan to the open window', exact: true }).waitFor();
+  assert.equal(await scanWin.locator('#status-title').textContent(), 'Review first, remove in Apple Music');
+  await popup.reload();
+  await popup.waitForFunction(() => !document.querySelector('#scan').disabled);
   await popup.locator('#scan').click();
   // The scan runs to completion in the existing window without a click there.
   await scanWin.waitForFunction(() => document.querySelector('#status-title').textContent === 'Scan complete');
@@ -2109,16 +2153,22 @@ try {
   await apple.evaluate(() => {
     window.scenario = 'duplicates';
     window.requests = [];
-    window.fixtureDelay = 1_500;
+    window.metadataGate = new Promise(resolve => { window.releaseMetadata = resolve; });
     history.replaceState({}, '', '/us/library/playlist/p.fixture');
   });
   await scanWin.goto(popupUrl + '?tab=1');
-  await scanWin.waitForFunction(() => document.querySelector('#status-title').textContent === 'Connecting to Apple Music…');
+  await apple.waitForFunction(() => window.requests.some(path => !path.includes('/tracks?')));
+  assert.equal(await scanWin.locator('#scan').isDisabled(), true);
   await popup.evaluate(url => {
     localStorage.setItem('amdf:test:windows', JSON.stringify({ 55: url }));
   }, scanWin.url());
   await popup.locator('#scan').click();
-  await apple.evaluate(() => { window.fixtureDelay = 25; });
+  await popup.waitForFunction(() => localStorage.getItem('amdf:scan-request:v1:1') !== null);
+  await apple.evaluate(() => {
+    window.releaseMetadata();
+    delete window.releaseMetadata;
+    delete window.metadataGate;
+  });
   await scanWin.waitForFunction(() => document.querySelector('#status-title').textContent === 'Scan complete');
   // As in the first handoff, the cache write is still in flight when completion renders.
   await scanWin.waitForFunction(() => localStorage.getItem('amdf:last-scan:v1') !== null);
@@ -2630,13 +2680,58 @@ try {
       configurable: true, value: { writeText: async text => { window.__copiedPlan = text; } },
     });
   });
+  const staleSelection = await uxWin.evaluate(() => {
+    const search = document.querySelector('#results-search');
+    for (const character of ' x') {
+      search.value += character;
+      search.dispatchEvent(new InputEvent('input', { bubbles: true, data: character, inputType: 'insertText' }));
+    }
+    document.querySelector('#plan-master').click();
+    return document.querySelector('#plan-count').textContent;
+  });
+  assert.equal(staleSelection, '', 'Select all must use the typed query even before the list refreshes');
+  await fillSearch(uxWin, 'Numb');
+  await uxWin.locator('#export-toggle').click();
+  const staleExport = await uxWin.evaluate(async () => {
+    const search = document.querySelector('#results-search');
+    for (const character of ' x') {
+      search.value += character;
+      search.dispatchEvent(new InputEvent('input', { bubbles: true, data: character, inputType: 'insertText' }));
+    }
+    document.querySelector('#copy-results').click();
+    await Promise.resolve();
+    return { copied: Boolean(window.__copiedPlan), focus: document.activeElement?.id };
+  });
+  assert.deepEqual(staleExport, { copied: false, focus: 'export-toggle' });
+  await fillSearch(uxWin, 'Numb');
   await uxWin.locator('#results-sort').selectOption('bottom-up');
   await uxWin.locator('#plan-master').click();
   await uxWin.locator('#copy-plan').click();
   await uxWin.waitForFunction(() => Boolean(window.__copiedPlan));
   const bottomUpPlan = await uxWin.evaluate(() => window.__copiedPlan);
+  const bottomUpPositions = /^Bottom-up positions: (.+)$/m.exec(bottomUpPlan)?.[1];
+  assert.ok(bottomUpPositions, 'a copied review summary must include a playlist-wide bottom-up order');
+  const orderedPositions = [...bottomUpPositions.matchAll(/#([\d,]+)/g)].map(([, position]) => Number(position.replaceAll(',', '')));
+  assert.deepEqual(orderedPositions, [1445, 1301, 1201]);
   assert.ok(bottomUpPlan.indexOf('Apple Music ID: 1244') < bottomUpPlan.indexOf('Apple Music ID: 1000'),
     'review plan copy must honor the active bottom-up sort order');
+  await captureEvidence(uxWin, 'review-plan-380.png');
+  await uxWin.setViewportSize({ width: 240, height: 360 });
+  await uxWin.emulateMedia({ colorScheme: 'dark' });
+  await uxWin.locator('#results-feedback').waitFor({ state: 'visible' });
+  await uxWin.waitForFunction(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) > 100);
+  await uxWin.evaluate(() => {
+    const row = document.querySelector('#duplicate-list .plan-checkbox');
+    row.focus({ preventScroll: true });
+    row.scrollIntoView({ block: 'end' });
+  });
+  assert.equal(await uxWin.evaluate(() => {
+    const row = document.activeElement.getBoundingClientRect();
+    const bar = document.querySelector('#plan-bar').getBoundingClientRect();
+    const feedback = document.querySelector('#results-feedback').getBoundingClientRect();
+    return row.top >= 0 && row.bottom < feedback.top && feedback.bottom < bar.top && bar.left >= 0 && bar.right <= innerWidth;
+  }), true, 'the narrow selection bar and copy confirmation must leave focused rows visible');
+  await captureEvidence(uxWin, 'review-plan-dark-240.png');
   await fillSearch(uxWin, 'no such song');
   assert.equal(await uxWin.locator('#plan-bar').isVisible(), true);
   await uxWin.locator('#clear-plan').click();

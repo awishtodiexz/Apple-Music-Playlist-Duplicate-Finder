@@ -94,7 +94,9 @@ export function createBrowserSource(tabId: number, playlist: PlaylistRef): Playl
         }
       } else {
         const page = data as unknown as TrackPage;
-        if (!Array.isArray(page.tracks) || page.tracks.length > 100 || !count(page.nextOffset) || page.tracks.some(track =>
+        if (!Array.isArray(page.tracks) || page.tracks.length > 100 || !count(page.nextOffset) ||
+          (page.endOfPages !== undefined && (page.endOfPages !== true || playlist.kind !== 'catalog' || page.nextOffset !== null)) ||
+          page.tracks.some(track =>
           !plainRecord(track) || !Number.isSafeInteger(track.position) || track.position <= 0 ||
           typeof track.name !== 'string' || track.name.length > 2000 || typeof track.artist !== 'string' || track.artist.length > 2000 ||
           !(track.catalogId === null || typeof track.catalogId === 'string' && /^\d{1,128}$/.test(track.catalogId)) ||

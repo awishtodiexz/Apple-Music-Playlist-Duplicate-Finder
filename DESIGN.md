@@ -72,7 +72,7 @@ The header carries the local extension mark and product name. A compact pop-out 
 
 ### Scan summary
 
-The playlist name identifies the working set, with song count and exact-ID matching directly beneath it. The scan outcome names the duplicate count once. Extra copies and songs scanned become compact metric pills, followed by a relative scan time whose tooltip keeps the exact time. The relative scan time shares the metric line when it fits. A compact Scan again button sits beside the outcome and drops below it in narrow windows. Filtered results and batches report their own display scope. A current cached scan does not repeat its own summary in a second status card; stale or uncertain cache freshness still appears as a warning.
+The playlist name identifies the working set, with song count and exact-ID matching directly beneath it. The scan outcome names the duplicate count once. A compact line gives extra copies, songs scanned and relative scan time. The time moves to its own line when needed and has a tooltip with the exact time. A compact Scan again button sits beside the outcome and drops below it in narrow windows. Filtered results and batches report their own display scope. Stale or uncertain cache freshness appears as a warning.
 
 ### Scan progress
 
@@ -117,12 +117,12 @@ Selection creates a local, read-only review list. It never checks off, deletes o
 - Selected rows receive a subtle blue tint and a checked checkbox.
 - Expanded row actions are anchored by `Copy details`; selection stays in the row checkbox instead of duplicating a second control.
 - After selection, a one-line floating action bar displays the count and offers Copy, Download CSV and Clear. Clear empties the whole selection, including songs hidden by search or filters; clicking the master checkbox again clears only the visible scope. Page padding and toasts follow the bar's measured height so it never covers the last row or a notification.
-- Review summary text explains that the extension is read-only and manual removal happens only in Apple Music. It carries the scan time, guidance for using scan-time positions, the Apple Music ID, and album and duration evidence when available.
+- The copied review plan includes a playlist-wide list of later positions, highest first. It also carries the scan time, guidance for checking scan-time positions in Apple Music, and each song’s Apple Music ID, album and duration when available.
 - Bulk selection does not re-render the list, so expanded rows stay open.
 
 ### Filtering and export
 
-Search is immediate and debounced only for keystroke bursts. It is hidden by default when fewer than six duplicate songs are present, and `/` or Ctrl/Cmd+F reveals it. Search and sort stay visible in the toolbar. A compact Filters button opens an overlay for match type and minimum copies; a separate Export button opens copy and CSV actions. Sort supports playlist order, bottom-up review, copy count, song and artist. Copy and CSV export always describe their filtered scope. Copy text carries the Apple Music ID beside positions; CSV appends Apple Music ID, album and duration columns after the original position columns.
+Search renders immediately on the first keystroke and combines rapid follow-up keystrokes into one render. Selection and export apply the latest query. Search is hidden initially for fewer than six duplicate songs, and `/` or Ctrl/Cmd+F reveals it. Filters offers possible versions and minimum copies. Export offers copy and CSV actions for the matching results. Sort supports playlist order, bottom-up review, copy count, song and artist. Copy text carries the Apple Music ID beside positions. CSV includes Apple Music ID, album and duration columns.
 
 ## States
 

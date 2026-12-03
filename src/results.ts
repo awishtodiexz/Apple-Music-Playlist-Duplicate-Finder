@@ -124,9 +124,9 @@ const nbsp = '\u00A0';
  * with one. `limit` caps how many positions are written; the rest become a "+N more" token.
  */
 export function positionParts(group: Pick<DuplicateGroup, 'positions'>, limit = Infinity): { first: string; later: string } {
-  const { first, later } = splitPositions(group);
-  const shown = later.slice(0, Math.max(0, limit - 1));
-  const hidden = later.length - shown.length;
+  const first = group.positions[0] ?? 0;
+  const shown = group.positions.slice(1, Math.max(1, limit));
+  const hidden = group.positions.length - 1 - shown.length;
   const tokens = shown.map(position => `#${numberFormat.format(position)}`);
   if (hidden > 0) tokens.push(`+${numberFormat.format(hidden)}${nbsp}more`);
   const joined = tokens.map((token, index) => index < tokens.length - 1 ? `${token}${nbsp}·` : token);
@@ -320,12 +320,15 @@ export function formatRelativeScanTime(timestamp: number, now = Date.now()): str
 
 /** A read-only manual cleanup plan: positions to review in Apple Music, never an action here. */
 export function formatReviewPlan(playlistName: string, groups: readonly DuplicateGroup[], scannedAt: number): string {
+  const bottomUp = groups.flatMap(group => group.positions.slice(1)).sort((a, b) => b - a);
   const lines = [
     `Review summary — ${playlistName}`,
     `Scanned ${formatScanTime(scannedAt)}.`,
     'Exact duplicate copies are the same Apple Music song. The earliest position is the reference copy; keeping it preserves the original playlist order.',
     'This extension is read-only. In Apple Music, review and remove only the later positions you choose.',
     'Positions are scan-time positions. Removing a song moves every song below it up one position. If you remove copies, use one bottom-up pass: highest position number first, across the whole playlist. If you edit in any other order, scan again before using the remaining positions.',
+    '',
+    `Bottom-up positions: ${bottomUp.map(position => `#${numberFormat.format(position)}`).join(' ')}`,
     '',
   ];
   for (const group of groups) {

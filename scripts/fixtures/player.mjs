@@ -10,6 +10,7 @@ window.MusicKit = { getInstance() {
     async get(path) {
       window.requests.push(path);
       const scenarioAtStart = window.scenario;
+      if (!path.includes('/tracks?') && window.metadataGate) await window.metadataGate;
       await new Promise(resolve => setTimeout(resolve, window.fixtureDelay || 25));
       const scenario = window.scenario;
       const offset = Number(new URL(path, location.origin).searchParams.get('offset'));
@@ -18,12 +19,13 @@ window.MusicKit = { getInstance() {
       const catalog = playlistId.startsWith('pl.');
       const length = scenario === 'visual' && Array.isArray(window.visualTracks) ? window.visualTracks.length : scenario === 'empty' ? 0 : scenario === 'huge' ? 50001 : scenario === 'many' ? 2400 : scenario === 'oneGroup' ? 6000 : scenario === 'fiftyOne' ? 102 : 245;
       if (!path.includes('/tracks?')) return { data: [{ id: playlistId, type: catalog ? 'playlists' : 'library-playlists',
-        attributes: { name: window.visualPlaylistName || (scenario === 'visual' ? 'Late Night Drives' : scenario === 'coverage' ? 'Very long playlist name '.repeat(40) : '<img src=x onerror=alert(1)> My playlist'), trackCount: scenario === 'coverage' || scenario === 'truncated' ? undefined : scenario === 'incomplete' ? 250 : length,
+          attributes: { name: window.visualPlaylistName || (scenario === 'visual' ? 'Late Night Drives' : scenario === 'coverage' ? 'Very long playlist name '.repeat(40) : '<img src=x onerror=alert(1)> My playlist'), trackCount: scenario === 'coverage' || scenario === 'truncated' || scenario === 'publicCatalog' ? undefined : scenario === 'incomplete' ? 250 : length,
           lastModifiedDate: scenario === 'noMarker' ? undefined : scenario === 'edited' ? '2026-10-24T00:00:00Z' : '2026-10-23T00:00:00Z',
           playParams: scenario === 'revision' ? { versionHash: window.revision } : undefined } }] };
       if (scenarioAtStart === 'lateFailure') { window.lateFailures = (window.lateFailures || 0) + 1; throw new TypeError('Late request failed'); }
       if (scenario === 'huge') return { data: [], meta: { total: 50001 } };
       if (scenario === 'rate') throw { status: 429 };
+      if (scenario === 'publicCatalog' && offset >= length) throw { status: 404 };
       if (scenario === 'expired' && offset >= 100) throw { data: { status: 401 }, reason: 'UNAUTHORIZED_ERROR' };
       if (scenario === 'resolvedError' && offset >= 100) return { response: { status: 401 }, data: { data: [] } };
       if (scenario === 'network' && offset >= 100) throw new TypeError('Failed to fetch');
@@ -63,7 +65,9 @@ window.MusicKit = { getInstance() {
           artistName: repeated ? 'Linkin Park' : 'Artist',
           playParams: catalogId === undefined ? {} : { catalogId }
         } };
-      }), meta: { total: scenario === 'coverage' || scenario === 'truncated' ? undefined : scenario === 'incomplete' ? 250 : length },
+      }), meta: { total: scenario === 'coverage' || scenario === 'truncated' || scenario === 'publicCatalog' ? undefined : scenario === 'incomplete' ? 250 : length },
+        ...(scenario === 'publicCatalog' && offset + 100 < length ? {
+          next: '/v1/catalog/us/playlists/' + playlistId + '/tracks?offset=' + (offset + 100) + '&limit=100' } : {}),
         ...(scenario === 'truncated' && offset === 0 ? {
           next: '/v1/me/library/playlists/' + playlistId + '/tracks?offset=100&limit=100' } : {}) } };
     }
@@ -94,6 +98,6 @@ window.MusicKit = { getInstance() {
     };
     delete api.get;
   }
-  return { isAuthorized: window.scenario !== 'auth', storefrontId: Object.hasOwn(window, 'storefrontId') ? window.storefrontId : 'us', api };
+  return { isAuthorized: window.scenario !== 'auth' && window.scenario !== 'publicCatalog', storefrontId: Object.hasOwn(window, 'storefrontId') ? window.storefrontId : 'us', api };
 } };
 </script>`;

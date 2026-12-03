@@ -96,6 +96,17 @@ try {
     };
   }
   let activePopup;
+  async function closeToolbarPopups() {
+    for (const target of (await cdp.send('Target.getTargets')).targetInfos) {
+      if (target.url !== `chrome-extension://${id}/popup.html`) continue;
+      try {
+        await cdp.send('Target.closeTarget', { targetId: target.targetId });
+      } catch (error) {
+        if (!/No target with given id found/.test(error.message)) throw error;
+      }
+    }
+    activePopup = null;
+  }
   // The badge is scoped to the scanned tab (the popup's own active-tab query);
   // the global badge must stay empty so other tabs never show this count.
   const badgeIs = (popup, expected) => popup.evaluate(async () => {
@@ -321,10 +332,7 @@ try {
   await apple.waitForFunction(() => window.requests.some(path => path.includes('/tracks?')));
   // Close the original toolbar popup if Chrome has not already dismissed it,
   // then focus the music tab while the independent window continues scanning.
-  for (const target of (await cdp.send('Target.getTargets')).targetInfos) {
-    if (target.url === `chrome-extension://${id}/popup.html`) await cdp.send('Target.closeTarget', { targetId: target.targetId });
-  }
-  activePopup = null;
+  await closeToolbarPopups();
   await apple.bringToFront();
   await until(() => scanWindow.evaluate(() => document.querySelector('#status-title').textContent === 'Scan complete'),
     'scan finishes after original popup closes and focus moves away');
@@ -355,10 +363,7 @@ try {
   // the target list within a few hundred milliseconds of the click.
   await new Promise(resolve => setTimeout(resolve, 1_500));
   assert.equal(await popoutTargets(), windowsBefore, 'Open in a window must not duplicate the scan window');
-  for (const target of (await cdp.send('Target.getTargets')).targetInfos) {
-    if (target.url === `chrome-extension://${id}/popup.html`) await cdp.send('Target.closeTarget', { targetId: target.targetId });
-  }
-  activePopup = null;
+  await closeToolbarPopups();
   await scanWindow.close();
   console.log('PASS: default scan window survives toolbar-popup closure and focus loss; real extension rescan comparison');
 
@@ -372,10 +377,7 @@ try {
   const recoveryWindow = await attach(recoveryTarget.targetId);
   await until(async () => ['Review first, remove in Apple Music', 'Showing last scan'].includes(
     await recoveryWindow.evaluate(() => document.querySelector('#status-title')?.textContent)), 'recovery pop-out connection');
-  for (const target of (await cdp.send('Target.getTargets')).targetInfos) {
-    if (target.url === `chrome-extension://${id}/popup.html`) await cdp.send('Target.closeTarget', { targetId: target.targetId });
-  }
-  activePopup = null;
+  await closeToolbarPopups();
   await apple.goto('https://blocked.test/');
   await until(async () => ['Open a playlist', 'Could not connect'].includes(
     await recoveryWindow.evaluate(() => document.querySelector('#status-title')?.textContent)), 'pop-out notices cross-origin navigation');
@@ -394,10 +396,7 @@ try {
   assert.equal((await cdp.send('Target.getTargets')).targetInfos
     .filter(target => target.url.includes('/popup.html?tab=')).length, recoveryWindowsBefore,
     'the recovery handoff must not duplicate the pop-out');
-  for (const target of (await cdp.send('Target.getTargets')).targetInfos) {
-    if (target.url === `chrome-extension://${id}/popup.html`) await cdp.send('Target.closeTarget', { targetId: target.targetId });
-  }
-  activePopup = null;
+  await closeToolbarPopups();
   console.log('PASS: cross-origin navigation and return recover through a toolbar scan handoff');
 
   // While that pop-out is scanning the tab, an inline toolbar scan must not start
@@ -423,10 +422,7 @@ try {
     'the original pop-out scan completes');
   await recoveryWindow.evaluate(() => localStorage.clear());
   await recoveryWindow.close();
-  for (const target of (await cdp.send('Target.getTargets')).targetInfos) {
-    if (target.url === `chrome-extension://${id}/popup.html`) await cdp.send('Target.closeTarget', { targetId: target.targetId });
-  }
-  activePopup = null;
+  await closeToolbarPopups();
   console.log('PASS: concurrent inline scan is blocked while a pop-out scans the same tab');
 
   const blocked = await open('duplicates');
