@@ -491,16 +491,20 @@ try {
     await popup.locator('#plan-master').click();
     assert.equal(await popup.locator('#plan-count').textContent(), '1 song selected');
     await popup.evaluate(() => { window.__copiedResults = null; });
-    await popup.getByRole('button', { name: 'Copy summary', exact: true }).click();
+    await popup.getByRole('button', { name: 'Copy summary of selected songs', exact: true }).click();
     await popup.waitForFunction(() => Boolean(window.__copiedResults));
     assert.match(await popup.evaluate(() => window.__copiedResults), /Review summary —/);
+    // The copy toast stacks above the selection bar instead of covering its count.
+    await popup.locator('#results-feedback').waitFor({ state: 'visible' });
+    assert.ok(await popup.evaluate(() => document.querySelector('#results-feedback').getBoundingClientRect().bottom <=
+      document.querySelector('#plan-bar').getBoundingClientRect().top), 'toast must not overlap the selection bar');
     assert.match(await popup.evaluate(() => window.__copiedResults), /Scanned /);
     assert.match(await popup.evaluate(() => window.__copiedResults), /Positions are scan-time positions/);
     assert.match(await popup.evaluate(() => window.__copiedResults), /highest position number first/);
     assert.match(await popup.evaluate(() => window.__copiedResults), /Later copies to review: #101 #245/);
     assert.match(await popup.evaluate(() => window.__copiedResults), /Apple Music ID: 123/);
     const planDownloadPromise = popup.waitForEvent('download');
-    await popup.getByRole('button', { name: 'Download CSV', exact: true }).click();
+    await popup.getByRole('button', { name: 'Download CSV of selected songs', exact: true }).click();
     const planDownload = await planDownloadPromise;
     const planCsv = await readFile(await planDownload.path(), 'utf8');
     assert.equal(planCsv.charCodeAt(0), 0xFEFF);
@@ -1165,8 +1169,11 @@ try {
     assert.equal(await popup.evaluate(() => document.body.classList.contains('plan-active')), true);
     assert.equal(await popup.locator('#results-announcer').textContent(), 'Selected all songs.');
     assert.equal(await popup.locator('#plan-master-label').textContent(), 'Deselect all (1,200)');
+    // The box itself must agree with its label: checked, not reverted by the click's default action.
+    assert.deepEqual(await popup.locator('#plan-master').evaluate(el => [el.checked, el.indeterminate]), [true, false]);
     await popup.locator('#plan-master').click();
     assert.equal(await popup.locator('#plan-bar').isHidden(), true);
+    assert.deepEqual(await popup.locator('#plan-master').evaluate(el => [el.checked, el.indeterminate]), [false, false]);
     assert.equal(await popup.evaluate(() => document.body.classList.contains('plan-active')), false);
     assert.equal(await popup.locator('#toggle-details').isVisible(), true);
     assert.equal(await popup.locator('#toggle-details').textContent(), 'Expand all');
@@ -2553,6 +2560,89 @@ try {
     'a regionless catalog handoff after a storefront switch must carry the updated storefront');
   await apple.evaluate(() => { delete window.storefrontId; });
   console.log('PASS: zero-duration display, Clear plan focus, non-playlist tab close, progress focus stability, and updated regionless storefront handoff');
+
+  // UX & interaction invariants: full-width search and aligned checkboxes at 380px, Escape popover dismissal,
+  // active filter badge & reset, nested Session log stability, multi-version side-by-side comparison,
+  // global plan clear, and sort-ordered review plan exports.
+  await popup.evaluate(() => { localStorage.clear(); localStorage.setItem('amdf:scan-window:v1', 'false'); });
+  const uxWin = await openFreshPinned({ scenario: 'many', delay: 25 });
+  await uxWin.setViewportSize({ width: 380, height: 640 });
+  await clickScanAndComplete(uxWin);
+  const geometry = await uxWin.evaluate(() => {
+    const search = document.querySelector('#results-search').getBoundingClientRect();
+    const master = document.querySelector('#plan-master').getBoundingClientRect();
+    const firstRow = document.querySelector('#duplicate-list .plan-checkbox').getBoundingClientRect();
+    return { searchWidth: search.width, checkboxDelta: Math.abs(master.left - firstRow.left) };
+  });
+  assert.ok(geometry.searchWidth >= 250, `380px search input should stay full width (got ${geometry.searchWidth}px)`);
+  assert.ok(geometry.checkboxDelta <= 1.5, `master and row checkboxes must align vertically (delta ${geometry.checkboxDelta}px)`);
+  // Wide pop-out keeps Select all aligned on the left above the row checkboxes.
+  await uxWin.setViewportSize({ width: 820, height: 640 });
+  const wideDelta = await uxWin.evaluate(() => Math.abs(
+    document.querySelector('#plan-master').getBoundingClientRect().left -
+    document.querySelector('#duplicate-list .plan-checkbox').getBoundingClientRect().left,
+  ));
+  assert.ok(wideDelta <= 1.5, `wide pop-out master checkbox must stay aligned above row checkboxes (delta ${wideDelta}px)`);
+  await uxWin.setViewportSize({ width: 380, height: 640 });
+
+  // Active filter badge, inline Reset, and Escape closing Filters & Export popovers cleanly.
+  await uxWin.locator('#results-tools-toggle').click();
+  await uxWin.locator('#results-min').selectOption('3');
+  assert.equal(await uxWin.locator('#filter-badge').textContent(), '1');
+  assert.equal(await uxWin.locator('#results-tools-toggle').getAttribute('data-active'), 'true');
+  await uxWin.locator('#results-kind').selectOption('potential');
+  assert.equal(await uxWin.locator('#filter-badge').textContent(), '2');
+  await uxWin.locator('#clear-filters').click();
+  assert.equal(await uxWin.locator('#filter-badge').isHidden(), true);
+  assert.equal(await uxWin.locator('#results-tools-toggle').getAttribute('data-active'), 'false');
+  const filterEsc = await uxWin.evaluate(() => {
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    document.activeElement.dispatchEvent(event);
+    return { prevented: event.defaultPrevented, hidden: document.querySelector('#results-options').hidden, activeId: document.activeElement?.id };
+  });
+  assert.deepEqual(filterEsc, { prevented: true, hidden: true, activeId: 'results-tools-toggle' });
+  await uxWin.locator('#export-toggle').click();
+  const exportEsc = await uxWin.evaluate(() => {
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    document.activeElement.dispatchEvent(event);
+    return { prevented: event.defaultPrevented, hidden: document.querySelector('#export-options').hidden, activeId: document.activeElement?.id };
+  });
+  assert.deepEqual(exportEsc, { prevented: true, hidden: true, activeId: 'export-toggle' });
+
+  // Clicking Theme inside Settings must not collapse an open nested Session log.
+  await uxWin.locator('#settings > summary').click();
+  await uxWin.locator('#scan-details > summary').click();
+  assert.equal(await uxWin.locator('#scan-details').evaluate(el => el.open), true);
+  await uxWin.locator('#theme-toggle').click();
+  assert.equal(await uxWin.locator('#scan-details').evaluate(el => el.open), true, 'clicking inside Settings must not close nested Session log');
+  await uxWin.locator('#theme-toggle').click();
+  await uxWin.locator('#theme-toggle').click();
+  await uxWin.keyboard.press('Escape');
+  assert.equal(await uxWin.locator('#settings').evaluate(el => el.open), false);
+
+  // All 3 same-title versions appear side by side with their first positions, and review plan honors sort order & global Clear.
+  await fillSearch(uxWin, 'Numb');
+  await uxWin.locator('.song-details').first().locator('summary').click();
+  assert.equal(await uxWin.locator('.song-details').first().locator('.version-cell').count(), 3, 'all 3 same-title versions should appear side by side');
+  assert.match(await uxWin.locator('.song-details').first().locator('.version-cell').first().textContent(), /First #1 · 2 copies/);
+  await uxWin.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true, value: { writeText: async text => { window.__copiedPlan = text; } },
+    });
+  });
+  await uxWin.locator('#results-sort').selectOption('bottom-up');
+  await uxWin.locator('#plan-master').click();
+  await uxWin.locator('#copy-plan').click();
+  await uxWin.waitForFunction(() => Boolean(window.__copiedPlan));
+  const bottomUpPlan = await uxWin.evaluate(() => window.__copiedPlan);
+  assert.ok(bottomUpPlan.indexOf('Apple Music ID: 1244') < bottomUpPlan.indexOf('Apple Music ID: 1000'),
+    'review plan copy must honor the active bottom-up sort order');
+  await fillSearch(uxWin, 'no such song');
+  assert.equal(await uxWin.locator('#plan-bar').isVisible(), true);
+  await uxWin.locator('#clear-plan').click();
+  assert.equal(await uxWin.locator('#plan-bar').isHidden(), true, 'Clear in the review bar must clear hidden cross-filter selections');
+  await uxWin.close();
+  console.log('PASS: full-width 380px search, aligned checkboxes, Escape overlay close, active filter badge/reset, Settings log stability, 3+ version comparison, sorted plan export and global plan clear');
 
   assert.deepEqual([...requestOrigins].sort(), ['https://music.apple.com', 'https://playlist-duplicate-finder.test'],
     'the popup and fixtures must not contact any other origin');
