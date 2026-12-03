@@ -2634,6 +2634,7 @@ try {
   assert.match(bottomUpPlan, /Filtered cleanup list: 3 of 1,200 repeated songs\./);
   await captureEvidence(uxWin, 'cleanup-list-380.png');
   await uxWin.setViewportSize({ width: 240, height: 360 });
+  await uxWin.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await uxWin.emulateMedia({ colorScheme: 'dark' });
   await uxWin.locator('#results-feedback').waitFor({ state: 'visible' });
   await uxWin.evaluate(() => {

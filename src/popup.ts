@@ -479,6 +479,7 @@ function setResultsFeedback(message: string, tone: FeedbackTone = 'success', sti
   resultsFeedbackText.textContent = message;
   resultsFeedback.dataset.tone = tone;
   resultsFeedback.hidden = message === '';
+  syncFeedbackHeight();
   if (!message || sticky) return;
   feedbackTimer = setTimeout(() => {
     if (resultsFeedbackText.textContent === message) setResultsFeedback('');
@@ -1323,9 +1324,10 @@ function syncControlsHeight(): void {
   document.documentElement.style.setProperty('--controls-height', `${resultsControls.offsetHeight}px`);
 }
 new ResizeObserver(syncControlsHeight).observe(resultsControls);
-new ResizeObserver(() => {
+function syncFeedbackHeight(): void {
   document.documentElement.style.setProperty('--feedback-height', `${resultsFeedback.offsetHeight}px`);
-}).observe(resultsFeedback);
+}
+new ResizeObserver(syncFeedbackHeight).observe(resultsFeedback);
 
 let refocusScanAfterConnect = false;
 /** Give focus back to the scan button, or to the status when a failure left no button to press. */
