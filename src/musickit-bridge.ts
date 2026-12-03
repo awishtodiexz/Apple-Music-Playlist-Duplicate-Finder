@@ -165,9 +165,12 @@ export async function musicKitBridge(request: BridgeRequest): Promise<BridgeRepl
       if (!e) return undefined;
       const data = obj(e.data) ?? firstObj(e.data);
       const response = obj(e.response) ?? firstObj(e.response);
-      const headers = response?.headers ?? data?.headers ?? e.headers ??
-        obj(data?.response)?.headers ?? obj(response?.data)?.headers;
-      const raw = headerValue(headers, 'retry-after');
+      let raw: string | null = null;
+      for (const headers of [response?.headers, data?.headers, e.headers,
+        obj(data?.response)?.headers, obj(response?.data)?.headers]) {
+        raw = headerValue(headers, 'retry-after');
+        if (raw !== null) break;
+      }
       if (typeof raw !== 'string') return undefined;
       const trimmed = raw.trim();
       if (/^\d+$/.test(trimmed)) {
@@ -262,7 +265,12 @@ export async function musicKitBridge(request: BridgeRequest): Promise<BridgeRepl
     // all is a persistent incompatibility, not an initialization race.
     if (!ready && namespacePresent()) {
       for (let attempt = 0; !ready && attempt < readyAttempts; attempt++) {
-        await Promise.race([new Promise<void>(resolve => setTimeout(resolve, readyDelayMs)), cancelled]);
+        let readyTimer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await Promise.race([new Promise<void>(resolve => { readyTimer = setTimeout(resolve, readyDelayMs); }), cancelled]);
+        } finally {
+          clearTimeout(readyTimer);
+        }
         checkPage(playlist.storefront);
         ready = surface();
       }
