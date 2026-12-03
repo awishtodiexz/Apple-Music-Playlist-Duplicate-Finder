@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+## [3.0](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/releases/tag/v3.0) (2026-12-03)
+
+### Changed
+
+- Results now use one read-only cleanup workflow: narrow the results with search or filters, then copy the cleanup list or download CSV for every matching song.
+- Collapsed rows show total copy counts such as "3 copies", and expanded positions use "Reference copy" and "Later copies".
+- Copied cleanup lists and CSV rows always use bottom-up cleanup order, independent of the visible sort order.
+- Search, sort and filters now appear together for larger result sets and stay hidden together for smaller sets; `/` or Ctrl/Cmd+F still reveals them.
+- First-run, clean-scan, session-log, settings and possible-version copy is plainer and more consistent, and missing album or duration metadata is omitted instead of shown as a placeholder.
+- Wide scan windows keep a readable width, rows use the full width available to song details, **Open window** appears only when useful, and keyboard focus uses the blue focus color.
+
+### Removed
+
+- Per-song selection, **Select all**, the selection bar, selected-only review plans, the **Export** menu and **Copy summary**. Narrow results with search or filters before copying or downloading instead.
+- Internal diagnostic codes from neutral states such as "Open a playlist". Real failures still show error codes.
+
+### Fixed
+
+- Result batches with ten or fewer remaining songs render immediately instead of offering a button such as "Show 1 more song".
+
 ## [2.3.1](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/releases/tag/v2.3.1) (2026-12-03)
 
 ### Fixed

@@ -6,7 +6,7 @@
 
 Find the songs that show up more than once in your Apple Music playlists.
 
-[**Download v2.3.1**](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/releases/download/v2.3.1/apple-music-playlist-duplicate-finder-v2.3.1.zip) · [Install](#install) · [Privacy](#privacy)
+[**Download v3.0**](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/releases/download/v3.0/apple-music-playlist-duplicate-finder-v3.0.zip) · [Install](#install) · [Privacy](#privacy)
 
 [![CI](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/actions/workflows/ci.yml/badge.svg)](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -25,8 +25,8 @@ Find the songs that show up more than once in your Apple Music playlists.
 - **Exact matches.** Songs are matched by their Apple Music ID, not by title, so different versions of a song stay separate.
 - **Positions and evidence.** See every spot in the playlist where a song appears, plus album, duration and Apple Music ID evidence when Apple Music provides it.
 - **Possible versions.** Songs with the same title and artist but different Apple Music IDs stay separate and are marked as possible versions.
-- **Review list.** Select exact-match groups for a read-only manual review plan, then copy it or save it as CSV.
-- **Search, sort and export.** Search by song, artist, album or Apple Music ID. Filter by copy count or possible versions, sort the results, copy a summary, or save CSV.
+- **Cleanup list.** Copy or download a read-only, bottom-up cleanup list for manual review in Apple Music.
+- **Search, sort and export.** Search by song, artist, album or Apple Music ID. Filter by copy count or possible versions, sort larger result sets, copy the cleanup list, or save CSV.
 - **Read-only.** It only shows you what repeats. It never edits, reorders or deletes anything; any removing is up to you in Apple Music.
 - **Remembers your last scan** and tells you when the playlist has changed since then.
 - **Rescan comparison.** Scan again and a short note shows what changed since your last scan.
@@ -37,14 +37,14 @@ Find the songs that show up more than once in your Apple Music playlists.
 
 Works in Chrome and Edge 111 or newer. It isn't on the Chrome Web Store, so you load it manually:
 
-1. [Download the ZIP](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/releases/download/v2.3.1/apple-music-playlist-duplicate-finder-v2.3.1.zip) and extract it to a folder you'll keep.
+1. [Download the ZIP](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/releases/download/v3.0/apple-music-playlist-duplicate-finder-v3.0.zip) and extract it to a folder you'll keep.
 2. Go to `chrome://extensions` (or `edge://extensions`) and turn on **Developer mode**.
 3. Click **Load unpacked** and pick the extracted folder.
 
 To update, extract the new ZIP over the same folder and click **Reload** on the extensions page.
 
 > [!NOTE]
-> Download `apple-music-playlist-duplicate-finder-v2.3.1.zip` from the release, not GitHub's *Source code* archive, which needs to be built first. Each release also has a `.zip.sha256` checksum if you want to [verify it](docs/DEVELOPMENT.md#verify-a-download).
+> Download `apple-music-playlist-duplicate-finder-v3.0.zip` from the release, not GitHub's *Source code* archive, which needs to be built first. Each release also has a `.zip.sha256` checksum if you want to [verify it](docs/DEVELOPMENT.md#verify-a-download).
 
 ## Usage
 
@@ -52,9 +52,9 @@ To update, extract the new ZIP over the same folder and click **Reload** on the 
 2. Click the extension icon and press **Scan for duplicates**.
 3. The scan starts in a separate window, so you can click back into Apple Music while it runs. Keep that window open until it finishes; its title shows the scan's progress and result, so you can see it finish from the taskbar. The window also shows songs read, percent, elapsed time and remaining time, and **Open playlist** returns to the source tab. To scan in the toolbar popup instead, open **Settings** and turn off **Scan in a separate window**.
 
-The headline shows how many duplicate songs were found. Expand a row or use **Expand all** to see first and extra-copy positions, Apple Music ID, and available album and duration details. Search appears automatically for larger result sets. Press `/` or Ctrl+F (Cmd+F on a Mac) to reveal it for a small result set. Use **Filters** to narrow results by minimum copies or possible versions. Its badge counts active filters, and **Reset** clears them. Use **Export** to copy or download the matching results.
+The headline shows how many repeated songs were found. Expand a row or use **Expand all** to see reference and later-copy positions, Apple Music ID, and available album and duration details. Search, sort and filters appear automatically for larger result sets. Press `/` or Ctrl+F (Cmd+F on a Mac) to reveal them for a small result set. Use **Filters** to narrow results by minimum copies or possible versions. Its badge counts active filters, and **Reset** clears them. **Copy cleanup list** and **Download CSV** use the songs matching the current search and filters.
 
-Select songs to reveal **Copy plan**, **CSV**, and **Clear**. The copied plan includes the scan time and a playlist-wide list of the selected songs’ later positions, highest first. If you remove copies in Apple Music, press **Scan again** to refresh the positions. **Since your last scan** shows which songs stopped repeating and how the extra-copy count changed when both scans identified every song.
+The copied cleanup list includes the scan time and a playlist-wide list of later positions, highest first. If you remove copies in Apple Music, press **Scan again** to refresh the positions. **Since your last scan** shows which songs stopped repeating and how the extra-copy count changed when both scans identified every song.
 
 Scans stop after a ten-minute limit or 50,000 songs, and a failed scan never shows partial results.
 
@@ -68,7 +68,7 @@ Scans stop after a ten-minute limit or 50,000 songs, and a failed scan never sho
 
 ## Privacy
 
-Everything runs in your browser. The extension talks only to Apple Music, using the session already open in your tab. No accounts, no analytics, no servers. It asks for just two permissions, `activeTab` and `scripting`, and the last scan is stored locally until you press **Clear results**.
+Everything runs in your browser. The extension talks only to Apple Music, using the session already open in your tab. No accounts, no analytics, no servers. It asks for just two permissions, `activeTab` and `scripting`, and the last scan is stored locally until you press **Clear saved results**.
 
 Curious how it works? See [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

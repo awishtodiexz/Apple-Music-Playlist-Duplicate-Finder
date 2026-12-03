@@ -7,12 +7,12 @@ Apple Music Playlist Duplicate Finder is an operate surface: a compact utility p
 1. **Evidence before decoration.** Results flag possible versions beside the relevant song. Filters and Settings explain exact-ID matching.
 2. **One continuous session sheet.** Hairlines, aligned columns and measured rhythm replace nested cards and dashboard tiles.
 3. **Small-surface native quality.** The toolbar popup is 380px wide. The separate window adapts from 240px to a centered 1,120px reading area.
-4. **Read-only clarity.** Selection only builds a local review plan. Removal always remains in Apple Music.
+4. **Read-only clarity.** Cleanup output is only local guidance. Removal always remains in Apple Music.
 5. **Music through color and measure.** Album-color tiles and clear playlist positions help listeners identify and find copies.
 
 ## Color
 
-Light mode uses crisp neutral light surfaces; dark mode uses a control-room ink surface. Accent color is a disciplined signal red. Amber marks possible versions and incomplete identification. Blue marks local review-list selection.
+Light mode uses crisp neutral light surfaces; dark mode uses a control-room ink surface. Accent color is a disciplined signal red. Amber marks possible versions and incomplete identification. Blue marks interactive focus and persistent scan affiliation.
 
 ### Light tokens
 
@@ -72,7 +72,7 @@ The header carries the local extension mark and product name. A compact pop-out 
 
 ### Scan summary
 
-The playlist name identifies the working set, with song count and exact-ID matching directly beneath it. The scan outcome names the duplicate count once. A compact line gives extra copies, songs scanned and relative scan time. The time moves to its own line when needed and has a tooltip with the exact time. A compact Scan again button sits beside the outcome and drops below it in narrow windows. Filtered results and batches report their own display scope. Stale or uncertain cache freshness appears as a warning.
+The playlist name identifies the working set, with song count and exact-ID matching directly beneath it. The scan outcome names the repeated-song count once. A compact line gives extra copies, songs scanned and relative scan time. The time moves to its own line when needed and has a tooltip with the exact time. A compact Scan again button sits beside the outcome and drops below it in narrow windows. Filtered results and batches report their own display scope. Stale or uncertain cache freshness appears as a warning.
 
 ### Scan progress
 
@@ -84,7 +84,7 @@ Each collapsed row contains:
 
 - a generated album-color tile;
 - song and artist;
-- a pill-shaped copy count, with amber emphasis for three or more copies;
+- a pill-shaped total copy count, with amber emphasis for three or more copies;
 - possible-version evidence when a same-title deviation exists;
 - expansion chevron.
 
@@ -98,31 +98,29 @@ Each tile uses a diagonal two-hue field with an orbital ring and centered dot. H
 
 ### Playlist positions
 
-Expanded rows label the earliest position “First occurrence” and all later positions “Extra copies.” Large lists show the first 50 positions with a control to reveal the rest in a keyboard-scrollable area.
+Expanded rows label the earliest position “Reference copy” and all later positions “Later copies,” matching the cleanup list. Large lists show the first 50 positions with a control to reveal the rest in a keyboard-scrollable area.
 
 ### Evidence and metadata
 
-Expanded rows expose album, duration, Apple Music ID and match evidence as compact label/value facts. At narrow widths they become stacked label/value rows rather than compressed two-column text. Missing metadata says “Not provided”; the UI never fabricates differences between exact copies. Incomplete identification is warned once beside the scan summary; lower scan notes carry only different caveats such as unverified totals or freshness.
+Expanded rows expose album, duration, Apple Music ID and match evidence as compact label/value facts. At narrow widths they become stacked label/value rows rather than compressed two-column text. Missing album or duration fields are omitted rather than filling the row with placeholder text; the UI never fabricates differences between exact copies. Incomplete identification is warned once beside the scan summary; lower scan notes carry only different caveats such as unverified totals or freshness.
 
 ### Possible versions
 
 Rows start collapsed so the result list stays reviewable at 380px; an Expand all control appears when more than three rows match. Rows that share displayed song and artist but have different Apple Music IDs are marked `Possible version` in amber, with different-ID and album evidence visible below the song and artist. The expanded comparison note also names the Apple Music ID that separates the versions. The Filters disclosure explains exact matching. Possible-version rows remain separate exact-ID groups and are never merged. Expanded rows can compare the two versions side by side using ID, copy count, album and duration.
 
-### Review list
+### Cleanup list
 
-Selection creates a local, read-only review list. It never checks off, deletes or reorders Apple Music data.
+Cleanup output is local, read-only guidance. It never checks off, deletes or reorders Apple Music data.
 
-- A tri-state master checkbox selects every matching song, including rows not drawn yet. Its label names whether the scope is all or matching.
-- Every collapsed row carries an explicit checkbox with an expanded hit target for the local review plan.
-- Selected rows receive a subtle blue tint and a checked checkbox.
-- Expanded row actions are anchored by `Copy details`; selection stays in the row checkbox instead of duplicating a second control.
-- After selection, a one-line floating action bar displays the count and offers Copy, Download CSV and Clear. Clear empties the whole selection, including songs hidden by search or filters; clicking the master checkbox again clears only the visible scope. Page padding and toasts follow the bar's measured height so it never covers the last row or a notification.
-- The copied review plan includes a playlist-wide list of later positions, highest first. It also carries the scan time, guidance for checking scan-time positions in Apple Music, and each song’s Apple Music ID, album and duration when available.
-- Bulk selection does not re-render the list, so expanded rows stay open.
+- `Copy cleanup list` is the primary result action because every exact duplicate group is already a cleanup candidate. Users do not need to select rows before receiving useful guidance.
+- `Download CSV` is secondary. Both actions cover every song matching the current search and filters, including rows not drawn yet.
+- When search or filters narrow the list, a compact note says the cleanup actions use the matching songs. The copied text also records that filtered scope.
+- The copied cleanup list includes a playlist-wide list of later positions, highest first. It always uses bottom-up order, independent of the display sort. It also carries the scan time, scan caveats, guidance for checking scan-time positions in Apple Music, and each song’s Apple Music ID, album and duration when available.
+- Expanded row actions are anchored by `Copy details` for one song. There is no second local selection model competing with the main action.
 
 ### Filtering and export
 
-Search renders immediately on the first keystroke and combines rapid follow-up keystrokes into one render. Selection and export apply the latest query. Search is hidden initially for fewer than six duplicate songs, and `/` or Ctrl/Cmd+F reveals it. Filters offers possible versions and minimum copies. Export offers copy and CSV actions for the matching results. Sort supports playlist order, bottom-up review, copy count, song and artist. Copy text carries the Apple Music ID beside positions. CSV includes Apple Music ID, album and duration columns.
+Search renders immediately on the first keystroke and combines rapid follow-up keystrokes into one render. Cleanup actions flush and apply the latest query. Search, sort and filters are hidden initially for fewer than twelve duplicate songs, and `/` or Ctrl/Cmd+F reveals them. Filters offers possible versions and minimum copies. Sort supports playlist order, bottom-up review, copy count, song and artist. Copy text carries the Apple Music ID beside positions. CSV includes Apple Music ID, album and duration columns.
 
 ## States
 
@@ -140,7 +138,6 @@ Required states are designed as part of the same session sheet:
 - rescan comparison;
 - filtered empty results;
 - large batched result lists;
-- selected review-list rows;
 - light, dark and forced-colors modes;
 - toolbar popup, intermediate pop-out and maximized widths.
 
@@ -149,7 +146,7 @@ Required states are designed as part of the same session sheet:
 - Functional text is at least 11px.
 - Body text and controls maintain WCAG contrast in both themes.
 - Exact controls remain native buttons, selects, inputs, details and progress elements.
-- Rows are keyboard-focusable and expansion state is preserved across bulk selection.
+- Rows are keyboard-focusable, and expanded details preserve the same scan evidence without placeholder metadata.
 - Status and result announcements use persistent live regions.
 - Forced colors keeps meaningful outlines and uses simplified native control rendering.
 - Reduced-motion disables meaningful animation.

@@ -30,7 +30,7 @@
               <button id="theme-toggle" class="secondary theme-toggle" type="button" aria-label="Theme: Auto. Switch to Light." title="Theme: Auto. Switch to Light.">Auto</button>
             </div>
             <label id="scan-window-option" class="check-option" for="scan-window"><input id="scan-window" type="checkbox" checked> Scan in a separate window</label>
-            <button id="clear-results" class="secondary" type="button" hidden>Clear results</button>
+            <button id="clear-results" class="secondary" type="button" hidden>Clear saved results</button>
             <div class="settings-divider" role="separator"></div>
             <p class="settings-note">Read-only · Removal stays in Apple Music</p>
             <p class="settings-note version-note">Version <span id="version" class="version"></span></p>
@@ -58,13 +58,17 @@
         <p id="summary-detail"></p>
         <p id="snapshot-note"></p>
         <p id="coverage-note" hidden></p>
+        <div id="cleanup-actions" hidden>
+          <div class="cleanup-buttons">
+            <button id="copy-cleanup" type="button">Copy cleanup list</button>
+            <button id="download-cleanup" class="secondary" type="button">Download CSV</button>
+          </div>
+          <p id="cleanup-note">Review extra copies in Apple Music from the bottom up.</p>
+        </div>
       </section>
-      <div id="scan-actions" class="actions">
-        <button id="scan" type="button" disabled>Scan for duplicates</button>
-      </div>
       <section id="status" aria-labelledby="status-title">
         <h2 id="status-title">Connecting to Apple Music…</h2>
-        <p id="status-detail">Matches exact Apple Music IDs and lists their positions here. Scanning never changes your library.</p>
+        <p id="status-detail">Finds exact copies of the same song and where each copy appears. Scanning never changes your library.</p>
         <p id="status-problem" hidden></p>
         <p id="status-code" hidden></p>
         <div id="scan-metrics" hidden>
@@ -80,6 +84,9 @@
         </div>
         <button id="cancel" class="secondary cancel-action" type="button" hidden>Cancel scan</button>
       </section>
+      <div id="scan-actions" class="actions">
+        <button id="scan" type="button" disabled>Scan for duplicates</button>
+      </div>
       <p id="status-announcer" class="visually-hidden" role="status"></p>
       <section id="scan-comparison" hidden aria-labelledby="comparison-title">
         <h2 id="comparison-title">Since your last scan</h2>
@@ -101,19 +108,14 @@
               <label class="visually-hidden" for="results-sort">Sort duplicate songs</label>
               <select id="results-sort">
                 <option value="playlist">Playlist order</option>
-                <option value="bottom-up">Bottom-up positions</option>
+                <option value="bottom-up">Cleanup order (bottom-up)</option>
                 <option value="copies">Most copies</option>
                 <option value="song">Song A–Z</option>
                 <option value="artist">Artist A–Z</option>
               </select>
               <button id="results-tools-toggle" class="secondary tools-toggle" type="button" aria-expanded="false" aria-controls="results-options" aria-label="Filter controls" title="Filters"><span class="filter-label">Filters</span><span id="filter-badge" class="filter-badge measure" hidden></span><span class="summary-cue" aria-hidden="true"></span></button>
-              <button id="export-toggle" class="secondary tools-toggle" type="button" aria-expanded="false" aria-controls="export-options">Export<span class="summary-cue" aria-hidden="true"></span></button>
             </div>
             <div class="review-tools">
-              <label class="master-check" for="plan-master">
-                <input id="plan-master" type="checkbox">
-                <span id="plan-master-label">Select all</span>
-              </label>
               <button id="toggle-details" class="link-button" type="button" hidden>Expand all</button>
             </div>
           </div>
@@ -132,21 +134,9 @@
               </select>
             </div>
             <div class="filter-footer">
-              <p class="filter-note">Possible versions share a title and artist. Each Apple Music ID has its own row.</p>
+              <p class="filter-note">Possible versions have the same song and artist names but may be different releases. Exact copies stay grouped together.</p>
               <button id="clear-filters" class="link-button" type="button" hidden>Reset</button>
             </div>
-          </div>
-          <div id="export-options" hidden>
-            <button id="copy-results" class="secondary" type="button" aria-label="Copy duplicate song summary">Copy summary</button>
-            <button id="download-results" class="secondary" type="button" aria-label="Download duplicate songs as CSV">Download CSV</button>
-          </div>
-        </div>
-        <div id="plan-bar" hidden>
-          <span id="plan-count"></span>
-          <div class="plan-actions">
-            <button id="copy-plan" class="secondary" type="button" aria-label="Copy plan for selected songs">Copy plan</button>
-            <button id="download-plan" class="secondary" type="button" aria-label="Download CSV of selected songs">CSV</button>
-            <button id="clear-plan" class="link-button" type="button">Clear</button>
           </div>
         </div>
         <p id="results-scope" hidden></p>

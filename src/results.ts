@@ -167,36 +167,6 @@ export function appleMusicId(group: Pick<DuplicateGroup, 'identity'>): string {
   return group.identity.replace(/^(?:catalog|library):/, '');
 }
 
-interface ExportLabels {
-  copy: string;
-  copyName: string;
-  csv: string;
-  csvName: string;
-  copied: string;
-  downloaded: string;
-}
-
-/**
- * What Copy and CSV export, with the count. They export every song matching the current
- * filters, which is more than the rows drawn so far, so the count is the filtered total.
- */
-export function exportLabels(count: number, filtered: boolean): ExportLabels {
-  const n = count.toLocaleString();
-  const songs = count === 1 ? 'song' : 'songs';
-  if (count === 0) {
-    return { copy: 'Copy summary', copyName: 'Copy repeated-song summary', csv: 'Download CSV', csvName: 'Download repeated songs as CSV',
-      copied: '', downloaded: '' };
-  }
-  return {
-    copy: `Copy summary (${n})`,
-    copyName: `Copy summary (${n}) of ${filtered ? 'matching' : 'all'} repeated ${songs}`,
-    csv: `Download CSV (${n})`,
-    csvName: `Download CSV (${n}) of ${filtered ? 'matching' : 'all'} repeated songs`,
-    copied: filtered ? `Copied ${n} matching ${songs}.` : `Copied all ${n} ${songs}.`,
-    downloaded: filtered ? `Downloaded ${n} matching ${songs} as CSV.` : `Downloaded all ${n} ${songs} as CSV.`,
-  };
-}
-
 type ScanOutcome = 'empty' | 'unchecked' | 'clean' | 'duplicates';
 
 export function scanOutcome(summary: ResultSummary): ScanOutcome {
@@ -222,7 +192,7 @@ export function scanRemainingText(retrieved: number, total: number | null, elaps
 export const outcomeTitle: Record<ScanOutcome, string> = {
   empty: 'This playlist is empty',
   unchecked: 'Nothing could be checked',
-  clean: 'No duplicate songs',
+  clean: 'No repeated songs',
   duplicates: 'Scan complete',
 };
 
@@ -256,22 +226,6 @@ export function summaryLine(summary: ResultSummary): string {
 export function songLabel(group: Pick<DuplicateGroup, 'name' | 'artist'>): string {
   const artist = group.artist.trim();
   return artist ? `${group.name} — ${artist}` : group.name;
-}
-
-export function formatResultsText(playlistName: string, groups: readonly DuplicateGroup[],
-  summary: ResultSummary, notes: string, scope?: string): string {
-  const lines = [
-    `Apple Music Playlist Duplicate Finder — ${playlistName}`,
-    summaryLine(summary),
-  ];
-  if (scope) lines.push(scope);
-  if (notes.trim()) lines.push('', notes.trim());
-  lines.push('');
-  for (const group of groups) {
-    lines.push(`${songLabel(group)} — ${group.copies.toLocaleString()} ${group.copies === 1 ? 'copy' : 'copies'} ` +
-      `— positions ${group.positions.join(', ')} — Apple Music ID ${appleMusicId(group)}`);
-  }
-  return lines.join('\n');
 }
 
 function evidenceLines(group: DuplicateGroup): string[] {
@@ -319,16 +273,17 @@ export function formatRelativeScanTime(timestamp: number, now = Date.now()): str
 }
 
 /** A read-only manual cleanup plan: positions to review in Apple Music, never an action here. */
-export function formatReviewPlan(playlistName: string, groups: readonly DuplicateGroup[], scannedAt: number): string {
+export function formatReviewPlan(playlistName: string, groups: readonly DuplicateGroup[], scannedAt: number, notes = ''): string {
   const bottomUp = groups.flatMap(group => group.positions.slice(1)).sort((a, b) => b - a);
   const lines = [
-    `Review summary — ${playlistName}`,
+    `Cleanup list — ${playlistName}`,
     `Scanned ${formatScanTime(scannedAt)}.`,
-    'Exact duplicate copies are the same Apple Music song. The earliest position is the reference copy; keeping it preserves the original playlist order.',
+    'Exact copies are the same Apple Music song. The earliest position is the reference copy; keeping it preserves the original playlist order.',
     'This extension is read-only. In Apple Music, review and remove only the later positions you choose.',
     'Positions are scan-time positions. Removing a song moves every song below it up one position. If you remove copies, use one bottom-up pass: highest position number first, across the whole playlist. If you edit in any other order, scan again before using the remaining positions.',
+    ...(notes.trim() ? ['', notes.trim()] : []),
     '',
-    `Bottom-up positions: ${bottomUp.map(position => `#${numberFormat.format(position)}`).join(' ')}`,
+    `Positions to review, highest first: ${bottomUp.map(position => `#${numberFormat.format(position)}`).join(' ')}`,
     '',
   ];
   for (const group of groups) {

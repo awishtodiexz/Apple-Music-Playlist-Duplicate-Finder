@@ -1,4 +1,4 @@
-Apple Music Playlist Duplicate Finder v2.3.1
+Apple Music Playlist Duplicate Finder v3.0
 Requires Chrome or Edge 111 or newer.
 
 INSTALL
