@@ -6,7 +6,7 @@
 
 Find the songs that show up more than once in your Apple Music playlists.
 
-[**Download v2.3**](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/releases/download/v2.3/apple-music-playlist-duplicate-finder-v2.3.zip) · [Install](#install) · [Privacy](#privacy)
+[**Download v2.3.1**](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/releases/download/v2.3.1/apple-music-playlist-duplicate-finder-v2.3.1.zip) · [Install](#install) · [Privacy](#privacy)
 
 [![CI](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/actions/workflows/ci.yml/badge.svg)](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -37,14 +37,14 @@ Find the songs that show up more than once in your Apple Music playlists.
 
 Works in Chrome and Edge 111 or newer. It isn't on the Chrome Web Store, so you load it manually:
 
-1. [Download the ZIP](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/releases/download/v2.3/apple-music-playlist-duplicate-finder-v2.3.zip) and extract it to a folder you'll keep.
+1. [Download the ZIP](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/releases/download/v2.3.1/apple-music-playlist-duplicate-finder-v2.3.1.zip) and extract it to a folder you'll keep.
 2. Go to `chrome://extensions` (or `edge://extensions`) and turn on **Developer mode**.
 3. Click **Load unpacked** and pick the extracted folder.
 
 To update, extract the new ZIP over the same folder and click **Reload** on the extensions page.
 
 > [!NOTE]
-> Download `apple-music-playlist-duplicate-finder-v2.3.zip` from the release, not GitHub's *Source code* archive, which needs to be built first. Each release also has a `.zip.sha256` checksum if you want to [verify it](docs/DEVELOPMENT.md#verify-a-download).
+> Download `apple-music-playlist-duplicate-finder-v2.3.1.zip` from the release, not GitHub's *Source code* archive, which needs to be built first. Each release also has a `.zip.sha256` checksum if you want to [verify it](docs/DEVELOPMENT.md#verify-a-download).
 
 ## Usage
 

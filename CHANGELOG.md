@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.3.1](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/releases/tag/v2.3.1) (2026-12-03)
+
+### Fixed
+
+- Edits made before pressing **Scan** are included in the first scan, even if the scan window was already open.
+
 ## [2.3](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/releases/tag/v2.3) (2026-12-03)
 
 ### Added
@@ -97,7 +103,7 @@
 - A cache that does not fit in storage now drops optional presentation metadata before library IDs, keeping the more useful evidence.
 
 
-## [1.7.2](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/releases/tag/v1.7.2) (2026-11-29)
+## [1.7.2](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/commit/bb5a16ab79f323031365326185363950e2521923) (2026-11-29)
 
 ### Changed
 
