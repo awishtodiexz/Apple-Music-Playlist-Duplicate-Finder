@@ -198,6 +198,9 @@ export function saveCachedScan(scan: CachedScan): boolean {
   if (!store) return false;
   try {
     if (!isCachedScan(scan)) { discardCached(store); return false; }
+    const previous = readCachedScan(store);
+    const supersedesPrevious = previous !== null && previous.playlistId === scan.playlistId &&
+      (previous.storefront ?? null) === (scan.storefront ?? null);
     if (writeCachedScan(store, JSON.stringify(scan))) return true;
     let groups = scan.groups;
     if (groups.some(group => group.albumName !== undefined || group.durationMs !== undefined || group.artworkColor !== undefined)) {
@@ -208,8 +211,11 @@ export function saveCachedScan(scan: CachedScan): boolean {
       groups = groups.map(({ libraryIds, ...group }) => group);
       if (writeCachedScan(store, JSON.stringify({ ...scan, groups }))) return true;
     }
+    // Never leave a superseded cache behind when the replacement failed,
+    // but preserve a valid scan for a different playlist or storefront.
+    if (supersedesPrevious) discardCached(store);
+    return false;
   } catch { /* ignore */ }
-  // Never leave a superseded cache behind when the replacement failed.
   discardCached(store);
   return false;
 }

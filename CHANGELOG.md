@@ -2,6 +2,38 @@
 
 ## [Unreleased]
 
+## [3.1](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/releases/tag/v3.1) (2026-12-07)
+
+### Added
+
+- The scan window warns when you click back into it after editing the playlist, so old positions are not mistaken for current ones.
+- **Open Apple Music** appears when the tab behind a scan window has been closed.
+- A **Search** button for short result lists.
+
+### Changed
+
+- Collapsed rows show the first two playlist positions, with a copy count only for three or more copies. Small colour marks replace the album tiles.
+- Theme is a **System**, **Light** or **Dark** menu instead of a button that cycled between them.
+- Open song rows stay open after a rescan or reconnect.
+- **Session log** is now **Scan history**.
+- The rescan note uses plain sentences, such as "Extra copies fell from 2 to 0."
+- Small text is at least 12px and button heights are consistent. Warnings and failures use amber; progress and active filters use blue.
+- **Open window** stays visible, but disabled, while a scan runs in the toolbar popup.
+
+### Fixed
+
+- Voice control can activate **Copy details** by its visible name.
+- Keyboard focus no longer moves behind the **Filters** or **Settings** panels; each closes when focus leaves it.
+- **Clear results** can no longer slip in while a scan is starting, so clearing never loses results or leaves a stale saved copy behind.
+- Results stay visible when reconnecting to the same playlist fails, instead of disappearing.
+- A scan that is too large to keep no longer deletes the saved scan of another playlist.
+- The scan window warns when the playlist region changed since the scan.
+- Stricter playlist checks while scanning, so leaving the playlist mid-scan can never mix in songs from another playlist.
+
+### Removed
+
+- Error codes on screen. Each message names the problem and what to do.
+
 ## [3.0](https://github.com/awishtodiexz/Apple-Music-Playlist-Duplicate-Finder/releases/tag/v3.0) (2026-12-03)
 
 ### Changed

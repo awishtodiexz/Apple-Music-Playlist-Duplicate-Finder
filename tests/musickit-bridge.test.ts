@@ -536,6 +536,13 @@ test('the requested playlist ID must appear after the playlist route marker', as
   assert.deepEqual(await musicKitBridge(request), { ok: false, code: 'PAGE_CHANGED' });
 });
 
+test('an ambiguous route containing another playlist ID invalidates the read', async () => {
+  const { win, calls } = setup(() => ({ data: [] }));
+  win.location.pathname = '/us/library/playlist/p.other/p.test';
+  assert.deepEqual(await musicKitBridge(request), { ok: false, code: 'PAGE_CHANGED' });
+  assert.deepEqual(calls, []);
+});
+
 test('nested error arrays and response wrappers map to safe actionable codes', async () => {
   for (const [error, code] of [
     [{ data: [{ status: 401 }] }, 'AUTH'],

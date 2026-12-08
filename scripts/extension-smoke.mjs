@@ -344,9 +344,14 @@ try {
   await scanWindow.evaluate(() => document.querySelector('#scan').click());
   await until(() => scanWindow.evaluate(() => document.querySelector('#status-title').textContent === 'No repeated songs'), 'rescan');
   assert.match(await scanWindow.evaluate(() => document.querySelector('#comparison-summary').textContent),
-    /2 fewer extra copies · 0 extra copies now/);
+    /Extra copies fell from 2 to 0/);
   const audit = await scanWindow.evaluate(auditAccessibility);
   assert.deepEqual(audit.findings, []);
+  await apple.evaluate(() => { window.scenario = 'edited'; });
+  await scanWindow.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await until(() => scanWindow.evaluate(() => document.querySelector('#status').dataset.cacheFreshness === 'changed'),
+    'scan window warns after an in-place playlist edit');
+  assert.match(await scanWindow.evaluate(() => document.querySelector('#status-detail').textContent), /The playlist changed since this scan/);
   await scanWindow.evaluate(() => localStorage.clear());
   // With the scan window still open for this tab, Open in a window must focus it
   // through the real runtime.getContexts path rather than duplicating the window.

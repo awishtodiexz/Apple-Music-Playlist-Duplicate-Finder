@@ -223,6 +223,24 @@ test('if both cache writes fail, the superseded scan is removed and nothing is s
   assert.equal(loadCachedScan('p.fixture'), null);
 });
 
+test('a failed cache save preserves a valid scan for another playlist or storefront', () => {
+  values.clear();
+  assert.equal(saveCachedScan(scan), true);
+  let position = 0;
+  const groups = Array.from({ length: 3_000 }, (_, index) => ({
+    identity: `catalog:${index + 2}`,
+    name: 'x'.repeat(1_500),
+    artist: 'Artist',
+    positions: [++position, ++position],
+    copies: 2,
+    extraCopies: 1,
+  }));
+  const oversized: CachedScan = { ...scan, playlistId: 'pl.other', storefront: 'us', groups, totalTracks: position };
+  assert.ok(JSON.stringify(oversized).length > 4_500_000);
+  assert.equal(saveCachedScan(oversized), false);
+  assert.deepEqual(loadCachedScan('p.fixture'), scan);
+});
+
 test('a completed scan replaces the previous cached scan', () => {
   values.clear();
   assert.equal(saveCachedScan(scan), true);

@@ -5,7 +5,7 @@ import { readPlaylist, scanLimits, type PlaylistSource, type ScanProgress } from
 import { detectPlaylist } from './playlist-url';
 import { appleMusicId, compareScans, comparisonText, csvFilename, formatDuration, formatRelativeScanTime, formatReviewPlan, formatGroupText, formatScanTime, lookalikeIdentities, lookalikeKey, outcomeTitle, positionParts, scanOutcome, scanRemainingText, songLabel, sortGroups, summarize, summaryLine, toCsv, visibleGroups, type SortMode } from './results';
 import { cacheFreshness, clearCachedScan, consumeScanRequest, loadCachedScan, loadScanWindowPreference, loadThemePreference, saveCachedScan, saveScanWindowPreference, saveThemePreference, scanRequestKeyForTab, scanWindowKey, storedScanRequest, themeKey, writeScanRequest, type CachedScan, type CacheFreshness, type ScanCacheRef, type ScanRequest } from './storage';
-import { nextTheme, themeLabel, type ThemePreference } from './theme';
+import { isThemePreference, type ThemePreference } from './theme';
 import type { DuplicateGroup, PlaylistRef } from './types';
 
 function element<T extends HTMLElement>(id: string): T {
@@ -24,7 +24,9 @@ const status = element('status');
 const statusTitle = element('status-title');
 const statusDetail = element('status-detail');
 const statusProblem = element('status-problem');
-const statusCode = element('status-code');
+const openAppleMusic = element<HTMLAnchorElement>('open-apple-music');
+openAppleMusic.href = 'https://music.apple.com/';
+const playlistSection = element('playlist');
 const results = element('results');
 const list = element('duplicate-list');
 const notes = element('scan-notes');
@@ -40,6 +42,7 @@ const resultsTitle = element('results-title');
 const resultsScope = element('results-scope');
 const resultsToolbar = element('results-toolbar');
 const searchShell = element('search-shell');
+const openSearch = element<HTMLButtonElement>('open-search');
 const resultsToolsToggle = element<HTMLButtonElement>('results-tools-toggle');
 const filterBadge = element('filter-badge');
 const resultsOptions = element('results-options');
@@ -64,7 +67,7 @@ const resultsFeedbackText = element('results-feedback-text');
 const dismissFeedback = element<HTMLButtonElement>('dismiss-feedback');
 const resultsEmpty = element('results-empty');
 const version = element('version');
-const themeToggle = element<HTMLButtonElement>('theme-toggle');
+const themeChoice = element<HTMLSelectElement>('theme-choice');
 const settings = element<HTMLDetailsElement>('settings');
 const scanWindow = element<HTMLInputElement>('scan-window');
 const scanWindowOption = element('scan-window-option');
@@ -126,6 +129,7 @@ let visible: DuplicateGroup[] = [];
 let searchRevealed = false;
 let displayed = 0;
 let expandAllRows = false;
+let lastExpandedView: { ref: ScanCacheRef; rows: Set<string> } | null = null;
 let detailsUpdateFrame: number | null = null;
 // Rows whose name and artist another row shares; computed once per scan, not per render.
 let lookalikes = new Set<string>();
@@ -145,14 +149,13 @@ if (manifestVersion) version.textContent = manifestVersion;
 let themePreference: ThemePreference = loadThemePreference();
 function applyTheme(): void {
   document.documentElement.dataset.theme = themePreference;
-  const label = themeLabel(themePreference);
-  themeToggle.textContent = label;
-  themeToggle.setAttribute('aria-label', `Theme: ${label}. Switch to ${themeLabel(nextTheme(themePreference))}.`);
-  themeToggle.title = `Theme: ${label}. Switch to ${themeLabel(nextTheme(themePreference))}.`;
+  themeChoice.value = themePreference;
 }
 applyTheme();
-themeToggle.addEventListener('click', () => {
-  themePreference = nextTheme(themePreference);
+themeChoice.addEventListener('change', () => {
+  const choice = themeChoice.value;
+  if (!isThemePreference(choice)) return;
+  themePreference = choice;
   saveThemePreference(themePreference);
   applyTheme();
 });
@@ -190,7 +193,7 @@ function updateScanLabel(): void {
   const control = scanControl(source !== null, failure, lastCompleted !== null);
   scan.textContent = control.label;
   scan.hidden = control.hidden;
-  scan.classList.toggle('secondary', lastCompleted !== null);
+  scan.classList.toggle('secondary', lastCompleted !== null || failure !== null);
   const actionSlot = lastCompleted ? summaryHeading : scanActions;
   if (scan.parentElement !== actionSlot) actionSlot.append(scan);
 }
@@ -301,11 +304,11 @@ async function focusOrOpenWindow(): Promise<void> {
 }
 
 function updatePopOut(): void {
-  // Hidden while a scan runs: opening the window closes this popup, which would
-  // abort that scan before the new window could adopt the results.
   const usefulBeforeScan = !scanWindow.checked;
-  popOut.hidden = !(connectedTabId !== null && !busy && pinnedTabId() === null &&
+  popOut.hidden = !(connectedTabId !== null && pinnedTabId() === null &&
     (lastCompleted !== null || usefulBeforeScan) && typeof chrome.windows?.create === 'function');
+  popOut.disabled = busy || openingWindow;
+  popOut.title = busy ? 'Available after the scan finishes' : 'Open in a window';
 }
 
 function updateFocusPlaylist(): void {
@@ -339,17 +342,20 @@ focusPlaylist.addEventListener('click', async () => {
   }
 });
 
+let openingWindow = false;
 popOut.addEventListener('click', async () => {
-  if (connectedTabId === null || busy) return;
+  if (connectedTabId === null || popOut.disabled) return;
   const refocus = document.activeElement === popOut;
-  popOut.disabled = true;
+  openingWindow = true;
+  updatePopOut();
   try {
     await focusOrOpenWindow();
   } catch {
     setStatus('Could not open a window', 'Try Open window again.');
   } finally {
-    popOut.disabled = false;
-    if (refocus && !popOut.hidden) popOut.focus();
+    openingWindow = false;
+    updatePopOut();
+    if (refocus && !popOut.hidden && !popOut.disabled) popOut.focus();
   }
 });
 
@@ -436,10 +442,10 @@ function setStatus(title: string, detail: string, { error = false, terminal = fa
   statusProblem.textContent = problem?.message ?? '';
   statusProblem.dataset.error = String(problem?.error ?? false);
   statusProblem.hidden = !problem;
-  statusCode.textContent = code ? `Error code: ${code}` : '';
-  statusCode.hidden = !code;
+  status.dataset.code = code ?? '';
+  openAppleMusic.hidden = !tabClosed;
   announceStatus(phase ?? title, phase !== undefined,
-    [title, detail, problem?.message ?? '', code ? `Error code ${code}` : '', announceExtra ?? '']
+    [title, detail, problem?.message ?? '', announceExtra ?? '']
       .filter(Boolean).map(endSentence).join(' '));
   syncDocumentTitle();
 }
@@ -469,13 +475,11 @@ function announceStatus(key: string, repeatable: boolean, text: string): void {
 
 type FeedbackTone = 'success' | 'error' | 'neutral';
 let feedbackTimer: ReturnType<typeof setTimeout> | undefined;
-let feedbackSticky = false;
 
 /** Copy and export confirmations are transient toast notifications, never stale inline list text. */
 function setResultsFeedback(message: string, tone: FeedbackTone = 'success', sticky = false): void {
   clearTimeout(feedbackTimer);
   feedbackTimer = undefined;
-  feedbackSticky = Boolean(message) && sticky;
   resultsFeedbackText.textContent = message;
   resultsFeedback.dataset.tone = tone;
   resultsFeedback.hidden = message === '';
@@ -565,7 +569,7 @@ function confirmRowCopy(button: HTMLButtonElement, ok: boolean, name: string): v
   resultsAnnouncer.textContent = message;
   copyTimers.set(button, setTimeout(() => {
     button.textContent = 'Copy details';
-    button.setAttribute('aria-label', `Copy ${name}`);
+    button.setAttribute('aria-label', `Copy details for ${name}`);
     if (resultsAnnouncer.textContent === message) resultsAnnouncer.textContent = '';
   }, copiedMs));
 }
@@ -614,7 +618,7 @@ function buildGroupDetails(group: DuplicateGroup, detail: HTMLDetailsElement): v
   detail.dataset.ready = 'true';
   const positionTitle = document.createElement('h3');
   positionTitle.className = 'positions-title';
-  positionTitle.textContent = 'Playlist positions';
+  positionTitle.textContent = 'First and later playlist positions';
   const positions = document.createElement('div');
   positions.className = 'positions';
   renderPositions(positions, group, maxInlinePositions);
@@ -708,7 +712,7 @@ function buildGroupDetails(group: DuplicateGroup, detail: HTMLDetailsElement): v
   copyGroup.type = 'button';
   copyGroup.className = 'copy-group';
   copyGroup.textContent = 'Copy details';
-  copyGroup.setAttribute('aria-label', `Copy ${name}`);
+  copyGroup.setAttribute('aria-label', `Copy details for ${name}`);
   rowActions.append(copyGroup);
   detail.append(rowActions);
 }
@@ -720,7 +724,7 @@ function prepareGroupDetails(detail: HTMLDetailsElement): void {
   if (group) buildGroupDetails(group, detail);
 }
 
-function buildGroup(group: DuplicateGroup): HTMLLIElement {
+function buildGroup(group: DuplicateGroup, opened: ReadonlySet<string> | undefined): HTMLLIElement {
   const item = document.createElement('li');
   rowGroups.set(item, group);
   item.tabIndex = -1;
@@ -773,23 +777,29 @@ function buildGroup(group: DuplicateGroup): HTMLLIElement {
   const detail = document.createElement('details');
   detail.className = 'song-details';
   const summary = document.createElement('summary');
-  const artwork = document.createElement('span');
-  artwork.className = 'artwork';
-  artwork.setAttribute('aria-hidden', 'true');
+  const marker = document.createElement('span');
+  marker.className = 'session-mark';
+  marker.setAttribute('aria-hidden', 'true');
   const baseHue = hueFor(group.identity + group.name);
-  artwork.style.setProperty('--art-hue', String(artworkHue(group.artworkColor, baseHue)));
-  artwork.style.setProperty('--art-hue-2', String((baseHue + 146) % 360));
-  const copyCount = document.createElement('span');
-  copyCount.className = 'copy-count';
-  copyCount.dataset.severity = group.copies > 2 ? 'high' : 'base';
-  copyCount.textContent = `${number(group.copies)} ${group.copies === 1 ? 'copy' : 'copies'}`;
-  copyCount.title = `${number(group.extraCopies)} extra ${group.extraCopies === 1 ? 'copy' : 'copies'}`;
-  copyCount.setAttribute('aria-label', `${number(group.copies)} ${group.copies === 1 ? 'copy' : 'copies'} total; ${number(group.extraCopies)} extra ${group.extraCopies === 1 ? 'copy' : 'copies'}`);
+  marker.style.setProperty('--mark-hue', String(artworkHue(group.artworkColor, baseHue)));
+  const evidence = document.createElement('span');
+  evidence.className = 'row-evidence';
+  if (group.copies > 2) {
+    const copyCount = document.createElement('span');
+    copyCount.className = 'copy-count measure';
+    copyCount.textContent = `${number(group.copies)} copies`;
+    evidence.append(copyCount);
+  }
+  const positions = document.createElement('span');
+  positions.className = 'row-positions measure';
+  const preview = group.positions.slice(0, 2).map(position => `#${number(position)}`).join(' · ');
+  positions.textContent = group.positions.length > 2 ? `${preview} …` : preview;
+  evidence.append(positions);
   summary.title = group.artist.trim() ? `${group.name} — ${group.artist}` : group.name;
-  summary.append(artwork, title, copyCount);
+  summary.append(marker, title, evidence);
   if (matchRow) summary.append(matchRow);
   detail.append(summary);
-  if (expandAllRows) {
+  if (expandAllRows || opened?.has(group.identity)) {
     detail.open = true;
     buildGroupDetails(group, detail);
   }
@@ -812,12 +822,23 @@ function renderedSongDetails(): HTMLDetailsElement[] {
   return Array.from(list.querySelectorAll<HTMLDetailsElement>('details.song-details'));
 }
 
+function openRowIdentities(): Set<string> {
+  const opened = new Set<string>();
+  for (const row of renderedSongDetails()) {
+    if (!row.open) continue;
+    const item = row.parentElement;
+    const group = item && rowGroups.get(item);
+    if (group) opened.add(group.identity);
+  }
+  return opened;
+}
+
 function updateDetailsToggle(): void {
   const rows = renderedSongDetails();
   toggleDetails.hidden = visible.length <= 3;
   toggleDetails.disabled = rows.length === 0;
   const closed = rows.some(row => !row.open);
-  expandAllRows = rows.length > 0 && !closed;
+  if (closed) expandAllRows = false;
   toggleDetails.textContent = closed ? 'Expand all' : 'Collapse all';
   toggleDetails.setAttribute('aria-expanded', String(!closed));
   updateResultsControlsVisibility();
@@ -839,7 +860,6 @@ list.addEventListener('click', event => {
   if (!(event.target instanceof Element)) return;
   const summary = event.target.closest('summary');
   if (summary?.parentElement instanceof HTMLDetailsElement && summary.parentElement.classList.contains('song-details')) {
-    if (!feedbackSticky && resultsFeedback.dataset.tone === 'neutral') setResultsFeedback('');
     if (!summary.parentElement.open) prepareGroupDetails(summary.parentElement);
   }
   const button = event.target.closest('button');
@@ -882,7 +902,7 @@ function updateFilterIndicator(): void {
   filterBadge.hidden = active === 0;
   filterBadge.textContent = active > 0 ? String(active) : '';
   resultsToolsToggle.dataset.active = String(active > 0);
-  resultsToolsToggle.setAttribute('aria-label', active > 0 ? `Filter controls (${active} active)` : 'Filter controls');
+  resultsToolsToggle.setAttribute('aria-label', active > 0 ? `Filters (${active} active)` : 'Filters');
   clearFilters.hidden = active === 0;
 }
 
@@ -926,16 +946,17 @@ function updateCleanupUI(): void {
 }
 
 function updateResultsControlsVisibility(): void {
-  const anyVisible = !searchShell.hidden || !resultsSort.hidden || !resultsToolsToggle.hidden || !toggleDetails.hidden;
+  const anyVisible = [searchShell, openSearch, resultsSort, resultsToolsToggle, toggleDetails, resultsScope]
+    .some(control => !control.hidden);
   resultsControls.hidden = !anyVisible;
   syncControlsHeight();
 }
 
-function appendBatch(count: number = batchSize): void {
+function appendBatch(count: number = batchSize, opened?: ReadonlySet<string>): void {
   let end = Math.min(displayed + count, visible.length);
   const leftover = visible.length - end;
   if (leftover > 0 && leftover <= smallRemainderLimit) end = visible.length;
-  list.append(...visible.slice(displayed, end).map(buildGroup));
+  list.append(...visible.slice(displayed, end).map(group => buildGroup(group, opened)));
   displayed = end;
   const remaining = visible.length - displayed;
   const nextBatch = Math.min(batchSize, remaining);
@@ -957,6 +978,7 @@ function appendBatch(count: number = batchSize): void {
 function updateSearchVisibility(): void {
   const tools = searchRevealed || allGroups().length >= advancedToolsMinimum;
   searchShell.hidden = !tools;
+  openSearch.hidden = tools || allGroups().length === 0;
   resultsSort.hidden = !tools;
   resultsToolsToggle.hidden = !tools;
   resultsToolbar.classList.toggle('search-collapsed', !tools);
@@ -974,6 +996,7 @@ function revealSearch(): void {
   resultsSearch.focus();
   resultsSearch.select();
 }
+openSearch.addEventListener('click', revealSearch);
 
 function setResultsOptions(open: boolean): void {
   resultsOptions.hidden = !open;
@@ -993,13 +1016,13 @@ resultsToolsToggle.addEventListener('click', () => {
   setResultsOptions(resultsOptions.hidden);
 });
 
-function renderResults(): void {
+function renderResults(opened = openRowIdentities()): void {
   // Feedback about the last copy, download or reveal describes a list that no longer exists.
   setResultsFeedback('');
   visible = currentGroups();
   displayed = 0;
   list.replaceChildren();
-  appendBatch();
+  appendBatch(batchSize, opened);
   // Typing should not announce per character; the count is debounced, and a
   // scan's own status announcement already covers the first render.
   if (!busy) announceResults();
@@ -1079,8 +1102,10 @@ function clearAvailable(completed: CompletedScan): boolean {
 }
 
 /** Paint one completed scan. Only a completed scan ever reaches this function. */
-function applyCompleted(completed: CompletedScan): void {
+function applyCompleted(completed: CompletedScan, opened?: Set<string>): void {
   const changed = lastCompleted !== completed;
+  const samePlaylist = lastCompleted?.cacheRef.playlistId === completed.cacheRef.playlistId &&
+    lastCompleted.cacheRef.storefront === completed.cacheRef.storefront;
   // Rebuilding the list removes a focused row, and hiding the results hides a focused
   // control; either would drop keyboard focus onto the body.
   const listFocused = list.contains(document.activeElement);
@@ -1120,7 +1145,8 @@ function applyCompleted(completed: CompletedScan): void {
     }
   }
   setBadge(completed.groups.length);
-  renderResults();
+  if (!samePlaylist) expandAllRows = false;
+  renderResults(opened ?? (samePlaylist ? openRowIdentities() : new Set()));
   renderSummary();
   if (changed) scanDetails.open = false;
   clearResults.hidden = !clearAvailable(completed);
@@ -1202,7 +1228,7 @@ async function withScanCache<T>(operation: () => T, unavailable: T): Promise<T> 
   } catch { return unavailable; }
 }
 
-function restoreCached(cached: CachedScan): CompletedScan {
+function restoreCached(cached: CachedScan, opened?: Set<string>): CompletedScan {
   const completed: CompletedScan = {
     playlistName: cached.playlistName,
     scannedAt: cached.scannedAt,
@@ -1217,7 +1243,7 @@ function restoreCached(cached: CachedScan): CompletedScan {
     revision: cached.revision,
     comparison: null,
   };
-  applyCompleted(completed);
+  applyCompleted(completed, opened);
   return completed;
 }
 
@@ -1251,7 +1277,6 @@ const refreshAdvice: Record<CacheFreshness, string> = {
 const neutralConnectTitles: Readonly<Record<string, string | undefined>> = {
   NOT_PLAYLIST: 'Open a playlist',
   LIMIT: 'Playlist too large to scan',
-  TAB_CLOSED: 'Apple Music tab closed',
 };
 
 async function copyText(text: string): Promise<boolean> {
@@ -1333,6 +1358,7 @@ let refocusScanAfterConnect = false;
 /** Give focus back to the scan button, or to the status when a failure left no button to press. */
 function focusScan(): void {
   if (!scan.hidden && !scan.disabled) { scan.focus(); return; }
+  if (!openAppleMusic.hidden) { openAppleMusic.focus(); return; }
   if (busy) refocusScanAfterConnect = true;
   statusTitle.tabIndex = -1;
   statusTitle.focus();
@@ -1343,11 +1369,18 @@ async function initialize(): Promise<void> {
   const refocus = document.activeElement === scan;
   const previousCompleted = lastCompleted;
   const previousPlaylist = shownPlaylist;
+  const previouslyOpened = openRowIdentities();
+  if (previousCompleted) lastExpandedView = { ref: previousCompleted.cacheRef, rows: previouslyOpened };
+  const expandedView = lastExpandedView;
+  const openRowsFor = (ref: Pick<ScanCacheRef, 'playlistId' | 'storefront'>) =>
+    expandedView?.ref.playlistId === ref.playlistId &&
+    expandedView.ref.storefront === ref.storefront ? expandedView.rows : undefined;
   const clearAtStart = clearCount;
   busy = true;
   failure = null;
   shownPlaylist = null;
   tabClosed = false;
+  playlistSection.hidden = false;
   // A new connection may target a different playlist; never carry the previous
   // playlist's results into it. A cache for this playlist is restored below.
   lastCompleted = null;
@@ -1385,7 +1418,7 @@ async function initialize(): Promise<void> {
     // Explicit routes and library playlists can paint before the round trip.
     let cached = await withScanCache(() => loadCachedScan(playlist.id, playlist.storefront), null);
     if (cached) {
-      const restored = restoreCached(cached);
+      const restored = restoreCached(cached, openRowsFor(cached));
       showPlaylistName(cached.playlistName, cached.playlistName);
       setStatus('Showing last scan', `${lastScanDetail(restored)} Checking Apple Music…`);
     } else {
@@ -1404,7 +1437,7 @@ async function initialize(): Promise<void> {
       cached = null;
     } else if (!cached || currentCached.scannedAt !== cached.scannedAt || currentCached.scanId !== cached.scanId) {
       cached = currentCached;
-      restoreCached(cached);
+      restoreCached(cached, openRowsFor(cached));
     }
     currentPlaylistName = info.name;
     showPlaylistName(info.name, info.name);
@@ -1418,7 +1451,7 @@ async function initialize(): Promise<void> {
       previousCompleted !== null && !previousCompleted.cached &&
       previousPlaylist !== null && previousPlaylist.id === playlist.id && previousPlaylist.kind === playlist.kind &&
       (playlist.kind !== 'catalog' || previousCompleted.cacheRef.storefront === (info.storefront ?? null));
-    if (restoreUncached) applyCompleted(previousCompleted);
+    if (restoreUncached) applyCompleted(previousCompleted, previouslyOpened);
     if (cached && lastCompleted) {
       logSessionEvent('Previous scan restored', `Scanned ${formatScanTime(cached.scannedAt)}.`);
       const freshness = cacheFreshness(cached, info);
@@ -1435,9 +1468,21 @@ async function initialize(): Promise<void> {
     if (error instanceof ScanError && error.code === 'TAB_CLOSED') {
       tabClosed = true;
       if (previousCompleted && clearCount === clearAtStart && !clearingResults) {
-        applyCompleted(previousCompleted);
+        applyCompleted(previousCompleted, previouslyOpened);
         showPlaylistName(previousCompleted.playlistName, previousCompleted.playlistName);
       }
+    }
+    // A failed refresh of the same playlist must not discard uncached results:
+    // they are still the last valid scan of what is on screen. Cached scans were
+    // already restored above when their cache entry still exists, and a cleared
+    // cache must not be resurrected, so this path is for uncached scans only.
+    const samePlaylist = shownPlaylist !== null && previousPlaylist !== null &&
+      shownPlaylist.id === previousPlaylist.id && shownPlaylist.kind === previousPlaylist.kind &&
+      (shownPlaylist.kind !== 'catalog' || (shownPlaylist.storefront ?? null) === (previousPlaylist.storefront ?? null));
+    if (!tabClosed && samePlaylist && previousCompleted !== null && !previousCompleted.cached &&
+      lastCompleted === null && clearCount === clearAtStart && !clearingResults) {
+      applyCompleted(previousCompleted, previouslyOpened);
+      showPlaylistName(previousCompleted.playlistName, previousCompleted.playlistName);
     }
     hidePlaylistMeta();
     updateFocusPlaylist();
@@ -1445,7 +1490,11 @@ async function initialize(): Promise<void> {
     const code = errorCode(error);
     const neutralTitle = neutralConnectTitles[code];
     failure = recovery;
-    if (lastCompleted) {
+    if (tabClosed) {
+      playlistSection.hidden = !lastCompleted;
+      const instructions = 'Choose a playlist in Apple Music, then open Duplicate Finder from that tab.';
+      setStatus('Apple Music tab closed', lastCompleted ? `Your last scan is still available.\n${instructions}` : instructions, { terminal: true });
+    } else if (lastCompleted) {
       // The results on screen are still valid: say why they cannot be refreshed next to them.
       setStatus('Showing last scan', lastScanDetail(lastCompleted), { code: neutralTitle ? undefined : code, problem: { message, error: !neutralTitle } });
     } else {
@@ -1505,6 +1554,41 @@ async function recheckPinnedTab(): Promise<void> {
   } else {
     adoptScanRequest();
     replayRecheck();
+    void checkFreshness();
+  }
+}
+
+let checkingFreshness = false;
+async function checkFreshness(): Promise<void> {
+  const shown = lastCompleted;
+  const scanSource = source;
+  const tabId = connectedTabId;
+  const playlist = currentPlaylist;
+  const superseded = (): boolean => lastCompleted !== shown || source !== scanSource || currentPlaylist !== playlist ||
+    connectedTabId !== tabId || busy || clearingResults || failure !== null;
+  if (!shown || !scanSource || tabId === null || !playlist || checkingFreshness ||
+    status.dataset.cacheFreshness === 'changed' || superseded()) return;
+  checkingFreshness = true;
+  try {
+    // A freshness check must use its own source: the scan source pins a resolved
+    // storefront for its in-flight or completed scan, and sharing it both corrupts
+    // that pinning and hides a player storefront change behind a PAGE_CHANGED error.
+    const reader = createBrowserSource(tabId, playlist);
+    const info = await reader.metadata();
+    const total = info.total ?? (await reader.page(0)).total;
+    // A regionless catalog scan belongs to the storefront it resolved at scan time.
+    // If the player resolves a different storefront now, the same URL is a different
+    // regional playlist even when every freshness marker is unchanged.
+    const storefrontChanged = playlist.kind === 'catalog' && playlist.storefront === null &&
+      typeof info.storefront === 'string' && shown.cacheRef.storefront !== null &&
+      info.storefront !== shown.cacheRef.storefront;
+    if (superseded() || (!storefrontChanged && cacheFreshness(shown, { ...info, total }) !== 'changed')) return;
+    setStatus('Showing last scan', cachedScanDetail(shown, 'changed'), { cacheFreshness: 'changed' });
+    if (status.getBoundingClientRect().bottom <= 0) setResultsFeedback(refreshAdvice.changed, 'error', true);
+  } catch {
+    return;
+  } finally {
+    checkingFreshness = false;
   }
 }
 
@@ -1581,7 +1665,7 @@ function reveal(count: number): void {
   appendBatch(count);
   const first = list.children[firstNew] as HTMLElement | undefined;
   // Measure the live sticky strip before scrolling so the new row lands below it.
-  setResultsFeedback(`Showing ${number(displayed)} of ${number(visible.length)}.`, 'neutral');
+  resultsAnnouncer.textContent = `Showing ${number(displayed)} of ${number(visible.length)} songs.`;
   syncControlsHeight();
   first?.focus({ preventScroll: true });
   first?.scrollIntoView({ block: 'start' });
@@ -1672,6 +1756,17 @@ document.addEventListener('pointerdown', event => {
   if (!resultsOptions.contains(event.target) && !resultsToolsToggle.contains(event.target)) setResultsOptions(false);
 });
 
+function closeOnFocusLeave(parts: HTMLElement[], close: () => void): void {
+  for (const part of parts) {
+    part.addEventListener('focusout', event => {
+      const next = event.relatedTarget;
+      if (next instanceof Node && !parts.some(owner => owner.contains(next))) close();
+    });
+  }
+}
+closeOnFocusLeave([resultsToolsToggle, resultsOptions], () => setResultsOptions(false));
+closeOnFocusLeave([settings], () => { settings.open = false; });
+
 copyCleanup.addEventListener('click', async () => {
   flushPendingSearch();
   const completed = lastCompleted;
@@ -1716,6 +1811,7 @@ clearResults.addEventListener('click', async () => {
     return;
   }
   lastCompleted = null;
+  lastExpandedView = null;
   settings.open = false;
   clearGroups();
   logSessionEvent('Results cleared');
@@ -1819,6 +1915,7 @@ async function startScan(): Promise<void> {
   const focusCancel = document.activeElement === scan;
   busy = true;
   scan.disabled = true;
+  clearResults.disabled = true;
   updatePopOut();
   const runScan = async (): Promise<void> => {
     failure = null;
@@ -1984,7 +2081,7 @@ async function startScan(): Promise<void> {
       cancel.hidden = true;
       scan.disabled = clearingResults;
       results.removeAttribute('aria-busy');
-      clearResults.disabled = false;
+      clearResults.disabled = clearingResults;
       updateScanLabel();
       updatePopOut();
       progress.hidden = true;
@@ -2027,6 +2124,7 @@ async function startScan(): Promise<void> {
     } finally {
       busy = false;
       scan.disabled = clearingResults;
+      clearResults.disabled = clearingResults;
       updatePopOut();
       if (focusCancel) focusScan();
       replayRecheck();

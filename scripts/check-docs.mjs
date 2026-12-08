@@ -19,7 +19,7 @@ const mentions = {
   'docs/DEVELOPMENT.md': zip,
   'INSTALL.txt': `v${version}`,
   '.github/SECURITY.md': `currently ${version}`,
-  '.github/ISSUE_TEMPLATE/bug_report.yml': `placeholder: ${version}`,
+  '.github/ISSUE_TEMPLATE/bug_report.yml': `placeholder: "${version}"`,
 };
 for (const [path, text] of Object.entries(mentions)) {
   assert.ok((await read(path)).includes(text), `${path} should mention "${text}"`);

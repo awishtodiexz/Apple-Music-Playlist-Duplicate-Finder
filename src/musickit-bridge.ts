@@ -59,7 +59,9 @@ export async function musicKitBridge(request: BridgeRequest): Promise<BridgeRepl
     const segments = window.location.pathname.split('/').filter(Boolean);
     if (window.location.origin !== 'https://music.apple.com') fail('PAGE_CHANGED');
     const marker = segments.findIndex(segment => /^playlists?$/i.test(segment));
-    if (marker < 0 || !segments.slice(marker + 1).includes(request.playlist.id)) fail('PAGE_CHANGED');
+    const routeIds = new Set(marker < 0 ? [] : segments.slice(marker + 1)
+      .filter(segment => /^(?:p|pl)\.[A-Za-z0-9_-]{1,126}$/.test(segment)));
+    if (marker < 0 || routeIds.size !== 1 || !routeIds.has(request.playlist.id)) fail('PAGE_CHANGED');
     if (request.playlist.kind !== 'catalog') return;
     const expected = typeof expectedStorefront === 'string' ? expectedStorefront.toLowerCase() : null;
     if (!expected || !/^[a-z]{2}$/.test(expected)) return;

@@ -26,17 +26,17 @@ test('rescan comparison tracks exact identities even when counts balance or posi
   assert.equal(comparison.remaining, 3);
   assert.deepEqual(comparison.resolved.map(group => group.name), ['B']);
   assert.deepEqual(comparison.added.map(group => group.name), ['C']);
-  assert.match(comparisonText(comparison), /count unchanged.*3 extra copies now/);
+  assert.match(comparisonText(comparison), /Still 3 extra copies/);
 });
 
 test('comparison describes fewer repeats, no repeats, and increasing duplicates', () => {
   const before = [group('A', 'Artist', [1, 3, 8])];
   const partial = compareScans(before, [group('A', 'Artist', [1, 3])]);
-  assert.match(comparisonText(partial), /1 fewer extra copy · 1 extra copy now\.\nSame repeated songs as before\.$/);
+  assert.match(comparisonText(partial), /Extra copies fell from 2 to 1\.\nSame repeated songs as before\.$/);
   assert.match(comparisonText(compareScans(before, [])), /\n1 song no longer repeated\.$/);
   assert.equal(partial.resolved.length, 0);
-  assert.match(comparisonText(compareScans(before, [])), /2 fewer extra copies · 0 extra copies now/);
-  assert.match(comparisonText(compareScans([], before)), /2 more extra copies/);
+  assert.match(comparisonText(compareScans(before, [])), /Extra copies fell from 2 to 0/);
+  assert.match(comparisonText(compareScans([], before)), /Extra copies rose from 0 to 2/);
 });
 
 test('rescan comparison preserves a repeat when its exact library ID gains or loses a catalog ID', () => {

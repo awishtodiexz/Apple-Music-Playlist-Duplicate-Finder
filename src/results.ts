@@ -104,14 +104,14 @@ export function compareScans(previous: readonly DuplicateGroup[], current: reado
 
 export function comparisonText(comparison: ReturnType<typeof compareScans>): string {
   const { extraDelta, remaining, resolved, added } = comparison;
-  const change = extraDelta === 0 ? 'Extra-copy count unchanged' :
-    `${Math.abs(extraDelta).toLocaleString()} ${extraDelta < 0 ? 'fewer' : 'more'} ${Math.abs(extraDelta) === 1 ? 'extra copy' : 'extra copies'}`;
+  const change = extraDelta === 0 ? `Still ${plural(remaining, 'extra copy', 'extra copies')}.` :
+    `Extra copies ${extraDelta < 0 ? 'fell' : 'rose'} from ${numberFormat.format(remaining - extraDelta)} to ${numberFormat.format(remaining)}.`;
   const songChanges = [
     resolved.length > 0 ? `${plural(resolved.length, 'song')} no longer repeated` : '',
     added.length > 0 ? plural(added.length, 'new repeated song') : '',
   ].filter(Boolean);
-  return `${change} · ${plural(remaining, 'extra copy', 'extra copies')} now.\n` +
-    (songChanges.length > 0 ? `${songChanges.join(' · ')}.` : 'Same repeated songs as before.');
+  return `${change}\n` +
+    (songChanges.length > 0 ? `${songChanges.join('. ')}.` : 'Same repeated songs as before.');
 }
 
 // One formatter: toLocaleString builds a new one per call, which dominates drawing 1,200 rows.
