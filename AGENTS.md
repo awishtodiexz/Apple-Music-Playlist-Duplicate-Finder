@@ -13,6 +13,7 @@ Apple Music Playlist Duplicate Finder is a read-only Manifest V3 Chrome/Edge ext
 | `npm run test:package` | Builds and verifies the release ZIP |
 | `npm run check:security` | Permissions, CSP, source/network invariants and credential scan |
 | `npm run check:docs` | Version consistency |
+| `npm run audit` | High-severity dependency advisories |
 | `npm run coverage` | Source-only line and branch gate (at least 90% lines, 85% branches) |
 | `npm run benchmark` | CPU and pagination timings at 1k, 10k and 50k tracks |
 | `npm run check` | Full gate except coverage and benchmark |
